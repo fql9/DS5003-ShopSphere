@@ -1,71 +1,104 @@
 package com.shop.service;
 
-import at.favre.lib.crypto.bcrypt.BCrypt;
-import com.shop.dto.LoginRequest;
 import com.shop.dto.RegisterRequest;
 import com.shop.dto.UserResponse;
 import com.shop.enums.UserRole;
+import com.shop.event.UserRegisteredEvent;
+import com.shop.exception.ConflictException;
+import com.shop.exception.ResourceNotFoundException;
 import com.shop.model.User;
 import com.shop.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.DataAccessException;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
-import org.springframework.util.StringUtils;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
-import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
 public class UserService {
 
     private final UserRepository userRepository;
-    private final EmailService emailService;
+    private final PasswordEncoder passwordEncoder;
+    private final ApplicationEventPublisher events;
 
-    public boolean register(RegisterRequest req) {
-        if (!StringUtils.hasText(req.getEmail()) || !StringUtils.hasText(req.getPassword())) return false;
-        if (userRepository.existsByEmail(req.getEmail().trim().toLowerCase())) return false;
-        User user = new User();
-        user.setName(req.getName().trim());
-        user.setEmail(req.getEmail().trim().toLowerCase());
-        user.setPassword(BCrypt.withDefaults().hashToString(12, req.getPassword().toCharArray()));
-        user.setRole(UserRole.CUSTOMER);
-        userRepository.save(user);
-        // Send welcome email after registration
-        emailService.sendWelcomeMail(user.getName(), user.getEmail());
-        return true;
+    public static String normalizeEmail(String email) {
+        return email == null ? null : email.trim().toLowerCase(Locale.ROOT);
     }
 
-//    public User login(LoginRequest req) {
-        if (!StringUtils.hasText(req.getEmail()) || !StringUtils.hasText(req.getPassword())) {
-            return null;
+    @Transactional
+    public UserResponse register(RegisterRequest req) {
+        String email = normalizeEmail(req.email());
+        if (userRepository.existsByEmail(email)) {
+            throw new ConflictException("EMAIL_TAKEN", "Email already exists");
         }
-
-        return userRepository.findByEmail(req.getEmail().trim().toLowerCase())
-                .filter(user -> StringUtils.hasText(user.getPassword()))
-                .filter(user -> "ACTIVE".equalsIgnoreCase(user.getStatus()))
-                .filter(user -> BCrypt.verifyer()
-                        .verify(req.getPassword().toCharArray(), user.getPassword()).verified)
-                .orElse(null);
+        User user = new User();
+        user.setName(req.name().trim());
+        user.setEmail(email);
+        user.setPhone(req.phone() == null || req.phone().isBlank() ? null : req.phone().trim());
+        user.setPassword(passwordEncoder.encode(req.password()));
+        user.setRole(UserRole.CUSTOMER);
+        user.setStatus(User.STATUS_ACTIVE);
+        try {
+            user = userRepository.saveAndFlush(user);
+        } catch (DataAccessException ex) {
+            throw new ConflictException("EMAIL_TAKEN", "Email already exists");
+        }
+        events.publishEvent(new UserRegisteredEvent(user.getId(), user.getName(), user.getEmail()));
+        return UserResponse.from(user);
     }
 
+    /** Credential check usable outside the AuthenticationManager (e.g. scripts/tests). */
+    @Transactional(readOnly = true)
+    public Optional<User> verifyCredentials(String email, String rawPassword) {
+        return userRepository.findByEmail(normalizeEmail(email))
+                .filter(u -> User.STATUS_ACTIVE.equals(u.getStatus()))
+                .filter(u -> passwordEncoder.matches(rawPassword, u.getPassword()));
+    }
+
+    @Transactional(readOnly = true)
     public Optional<User> findById(Long id) {
         return userRepository.findById(id);
     }
 
-    public List<UserResponse> listAll() {
-        return userRepository.findAll().stream().map(this::toResponse).collect(Collectors.toList());
+    @Transactional(readOnly = true)
+    public UserResponse getResponse(Long id) {
+        return userRepository.findById(id).map(UserResponse::from)
+                .orElseThrow(() -> ResourceNotFoundException.of("User", id));
     }
 
-    public boolean updateStatus(Long id, String status) {
-        return userRepository.findById(id).map(u -> {
-            u.setStatus(status);
-            userRepository.save(u);
-            return true;
-        }).orElse(false);
+    @Transactional(readOnly = true)
+    public List<UserResponse> listAll() {
+        return userRepository.findAllByOrderByIdAsc().stream().map(UserResponse::from).toList();
+    }
+
+    /** Blocks/unblocks a user. An admin may not block themselves or the last active admin. */
+    @Transactional
+    public UserResponse updateStatus(Long targetId, String status, Long actorUserId) {
+        User target = userRepository.findById(targetId)
+                .orElseThrow(() -> ResourceNotFoundException.of("User", targetId));
+        if (!User.STATUS_ACTIVE.equals(status) && !User.STATUS_BLOCKED.equals(status)) {
+            throw new IllegalArgumentException("status must be ACTIVE or BLOCKED");
+        }
+        if (User.STATUS_BLOCKED.equals(status)) {
+            if (target.getId().equals(actorUserId)) {
+                throw new ConflictException("SELF_BLOCK", "You cannot block your own account");
+            }
+            if (target.getRole() == UserRole.ADMIN && User.STATUS_ACTIVE.equals(target.getStatus())
+                    && userRepository.countByRoleAndStatus(UserRole.ADMIN, User.STATUS_ACTIVE) <= 1) {
+                throw new ConflictException("LAST_ADMIN", "Cannot block the last active administrator");
+            }
+        }
+        target.setStatus(status);
+        return UserResponse.from(userRepository.saveAndFlush(target));
     }
 
     public UserResponse toResponse(User u) {
-        return new UserResponse(u.getId(), u.getName(), u.getEmail(), u.getRole(), u.getStatus());
+        return UserResponse.from(u);
     }
 }

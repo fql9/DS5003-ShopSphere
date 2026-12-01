@@ -1,25 +1,19 @@
 import { useEffect, useState, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { products as productsApi } from '../services/api';
-import { normalizeProduct, deriveCategories, initReveal, showToast } from '../utils/helpers';
+import { normalizeProduct, deriveCategories, initReveal } from '../utils/helpers';
 import ProductCard from '../components/ProductCard';
 
 const SLIDES = [
-  { eyebrow: "New Season — Up to 40% Off",
-    title: "Shop the <span class='gradient-word'>Future</span>,<br/>delivered today.",
-    sub: "Curated electronics, fashion and home essentials — premium quality at prices that make sense." },
-  { eyebrow: "Fresh Drops Every Week",
-    title: "Big style.<br/><span class='gradient-word'>Bigger</span> savings.",
-    sub: "Fresh fashion drops every week with up to 40% off on new arrivals." },
+  { eyebrow: "ShopSphere — DS5003 Course Demo",
+    title: "Shop the <span class='gradient-word'>Future</span>,<br/>one cart at a time.",
+    sub: "Electronics, fashion and home products in a demo store built for the DS5003 course." },
+  { eyebrow: "Free Shipping from ₹2,000",
+    title: "Simple pricing.<br/><span class='gradient-word'>Clear</span> totals.",
+    sub: "Free shipping on orders of ₹2,000 or more, flat ₹99 below that. Tax and totals are shown before you order." },
   { eyebrow: "Home & Living Collection",
     title: "Smarter homes<br/>start <span class='gradient-word'>here</span>.",
-    sub: "Discover home essentials that blend comfort with modern design." },
-];
-
-const TESTIMONIALS = [
-  { name:"Aarav Mehta", role:"Verified Buyer", text:"The quality exceeded my expectations and delivery was lightning fast.", avatar:"https://i.pravatar.cc/100?img=12" },
-  { name:"Sneha Kapoor", role:"Verified Buyer", text:"Beautiful packaging, smooth checkout, and the product itself feels premium.", avatar:"https://i.pravatar.cc/100?img=47" },
-  { name:"Rohan Iyer",  role:"Verified Buyer", text:"Customer support resolved my query within minutes. Shopping here feels effortless.", avatar:"https://i.pravatar.cc/100?img=33" },
+    sub: "Browse home essentials alongside electronics and fashion." },
 ];
 
 const CAT_ICONS = { Electronics:'bi-cpu-fill', Fashion:'bi-bag-heart-fill', Home:'bi-house-heart-fill' };
@@ -47,9 +41,7 @@ export default function Home() {
 
   const featured = allProducts.slice(0, 12);
 
-const bestsellers = [...allProducts]
-  .sort((a, b) => a.qty - b.qty)
-  .slice(0, 4);
+  const bestsellers = allProducts.filter(p => p.qty > 0).slice(0, 4);
   const slide       = SLIDES[slideIdx];
 
   return (<>
@@ -76,7 +68,7 @@ const bestsellers = [...allProducts]
             </div>
             <div className="hero-slide-dots">
               {SLIDES.map((_,i)=>(
-                <span key={i} className={slideIdx===i?'active':''} onClick={()=>setSlideIdx(i)}></span>
+                <button type="button" key={i} aria-label={`Show slide ${i+1}`} aria-current={slideIdx===i} className={slideIdx===i?'active':''} onClick={()=>setSlideIdx(i)} style={{border:0,padding:0}}></button>
               ))}
             </div>
           </div>
@@ -87,15 +79,14 @@ const bestsellers = [...allProducts]
               <div className="hero-card-float position-absolute" style={{width:260,top:0,right:40,borderRadius:18,overflow:'hidden',border:'3px solid rgba(255,255,255,.2)'}}>
                 <img src="https://images.unsplash.com/photo-1591047139829-d91aecb6caea?w=500&q=80"
                   className="w-100 d-block" style={{height:260,objectFit:'cover'}} alt="" />
-                {/* Rating badge — bottom of jacket image */}
                 <div className="glass-dark d-flex align-items-center gap-2 p-2"
                   style={{position:'absolute',bottom:10,left:10,right:10,borderRadius:12,zIndex:3}}>
                   <div style={{width:32,height:32,borderRadius:8,background:'var(--grad-primary)',display:'flex',alignItems:'center',justifyContent:'center',flexShrink:0}}>
-                    <i className="bi bi-star-fill text-white" style={{fontSize:'.75rem'}}></i>
+                    <i className="bi bi-truck text-white" style={{fontSize:'.75rem'}} aria-hidden="true"></i>
                   </div>
                   <div style={{color:'#fff',lineHeight:1.3}}>
-                    <div style={{fontSize:'.68rem',opacity:.75}}>Customer Rating</div>
-                    <div style={{fontWeight:700,fontFamily:'Plus Jakarta Sans',fontSize:'.95rem'}}>4.9 / 5.0 ⭐</div>
+                    <div style={{fontSize:'.68rem',opacity:.75}}>Shipping</div>
+                    <div style={{fontWeight:700,fontFamily:'Plus Jakarta Sans',fontSize:'.95rem'}}>Free over ₹2,000</div>
                   </div>
                 </div>
               </div>
@@ -104,15 +95,14 @@ const bestsellers = [...allProducts]
               <div className="hero-card-float position-absolute" style={{width:220,bottom:0,left:0,borderRadius:18,overflow:'hidden',border:'3px solid rgba(255,255,255,.2)',animationDelay:'1.5s'}}>
                 <img src="https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=500&q=80"
                   className="w-100 d-block" style={{height:220,objectFit:'cover'}} alt="" />
-                {/* Orders badge — bottom of headphones image */}
                 <div className="glass-dark d-flex align-items-center gap-2 p-2"
                   style={{position:'absolute',bottom:10,left:10,right:10,borderRadius:12,zIndex:3}}>
                   <div style={{width:32,height:32,borderRadius:8,background:'var(--grad-cyan)',display:'flex',alignItems:'center',justifyContent:'center',flexShrink:0}}>
-                    <i className="bi bi-bag-check-fill text-white" style={{fontSize:'.75rem'}}></i>
+                    <i className="bi bi-info-circle-fill text-white" style={{fontSize:'.75rem'}} aria-hidden="true"></i>
                   </div>
                   <div style={{color:'#fff',lineHeight:1.3}}>
-                    <div style={{fontSize:'.68rem',opacity:.75}}>Orders Today</div>
-                    <div style={{fontWeight:700,fontFamily:'Plus Jakarta Sans',fontSize:'.95rem'}}>1,248+ 🔥</div>
+                    <div style={{fontSize:'.68rem',opacity:.75}}>Payments</div>
+                    <div style={{fontWeight:700,fontFamily:'Plus Jakarta Sans',fontSize:'.95rem'}}>Simulated (demo)</div>
                   </div>
                 </div>
               </div>
@@ -127,7 +117,7 @@ const bestsellers = [...allProducts]
     <section style={{background:'var(--grad-primary)',padding:'1.5rem 0'}}>
       <div className="container">
         <div className="row g-3 text-white text-center">
-          {[['10K+','Happy Customers'],['50K+','Products Sold'],['99%','Satisfaction Rate'],['24/7','Support']].map(([n,l])=>(
+          {[['₹0','Shipping on orders of ₹2,000+'],['₹99','Flat shipping below ₹2,000'],['5%','Tax, shown before you pay'],['Demo','DS5003 course project']].map(([n,l])=>(
             <div key={l} className="col-6 col-md-3">
               <div style={{fontFamily:'Plus Jakarta Sans',fontWeight:800,fontSize:'1.6rem'}}>{n}</div>
               <div style={{fontSize:'.85rem',opacity:.85}}>{l}</div>
@@ -256,7 +246,7 @@ const bestsellers = [...allProducts]
     <section className="section">
       <div className="container">
         <div className="d-flex justify-content-between align-items-end mb-4 flex-wrap gap-3">
-          <div><span className="eyebrow">Trending</span><h2 className="section-title mb-0">Best-Selling Products</h2></div>
+          <div><span className="eyebrow">Featured</span><h2 className="section-title mb-0">Featured Products</h2></div>
           <Link to="/products" className="btn btn-outline-violet">View All <i className="bi bi-arrow-right"></i></Link>
         </div>
         <div className="row g-4">
@@ -265,56 +255,16 @@ const bestsellers = [...allProducts]
       </div>
     </section>
 
-    {/* ── Testimonials ── */}
-    <section className="section bg-lilac" id="testimonials">
-      <div className="container">
-        <div className="text-center mx-auto mb-5" style={{maxWidth:560}}>
-          <span className="eyebrow justify-content-center w-100">Loved by Customers</span>
-          <h2 className="section-title">What Our Shoppers Say</h2>
-        </div>
-        <div className="row g-4">
-          {TESTIMONIALS.map(t=>(
-            <div key={t.name} className="col-md-4 reveal">
-              <div className="testi-card">
-                <div className="mb-3" style={{fontSize:'1.1rem'}}>
-                  {'★★★★★'.split('').map((s,i)=>(
-                    <span key={i} style={{background:'var(--grad-primary)',WebkitBackgroundClip:'text',WebkitTextFillColor:'transparent'}}>{s}</span>
-                  ))}
-                </div>
-                <p className="text-muted mb-3" style={{lineHeight:1.7}}>"{t.text}"</p>
-                <div className="d-flex align-items-center gap-2 mt-3">
-                  <img src={t.avatar} className="testi-avatar" alt={t.name}/>
-                  <div>
-                    <strong className="d-block" style={{color:'var(--ink)',fontFamily:'Plus Jakarta Sans'}}>{t.name}</strong>
-                    <small className="text-muted">{t.role}</small>
-                  </div>
-                </div>
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
-    </section>
-
-    {/* ── Newsletter ── */}
-    <section className="section">
-      <div className="container">
-        <div className="newsletter-section text-center">
-          <div className="position-relative z-2 text-white">
-            <div className="tag-pill mx-auto mb-3" style={{background:'rgba(255,255,255,.15)',color:'#fff',border:'1px solid rgba(255,255,255,.2)'}}>
-              <i className="bi bi-gift"></i> Limited Time Offer
-            </div>
-            <h2 className="text-white mb-2" style={{fontFamily:'Plus Jakarta Sans'}}>Get 10% off your first order</h2>
-            <p className="mb-4" style={{color:'rgba(255,255,255,.8)'}}>Subscribe to our newsletter for exclusive deals and new arrivals.</p>
-            <form className="d-flex justify-content-center gap-2 flex-wrap"
-              onSubmit={e=>{e.preventDefault(); showToast('Subscribed! Check your inbox.'); e.target.reset();}}>
-              <input type="email" className="form-control" style={{maxWidth:320,borderRadius:999,border:'none'}} placeholder="Enter your email" required/>
-              <button className="btn btn-coral" type="submit" style={{background:'rgba(255,255,255,.2)',backdropFilter:'blur(10px)',border:'1.5px solid rgba(255,255,255,.3)',color:'#fff'}}>
-                Subscribe <i className="bi bi-arrow-right ms-1"></i>
-              </button>
-            </form>
-          </div>
-        </div>
+    {/* ── About this demo ── */}
+    <section className="section bg-lilac" id="about">
+      <div className="container text-center" style={{maxWidth:720}}>
+        <span className="eyebrow justify-content-center w-100">About</span>
+        <h2 className="section-title">A course demo, not a real store</h2>
+        <p className="section-sub mx-auto mb-4">
+          ShopSphere is a DS5003 course project. Orders, inventory and the admin dashboard run against a real backend,
+          but payments are simulated and nothing is shipped.
+        </p>
+        <Link to="/products" className="btn btn-primary btn-lg">Browse Products <i className="bi bi-arrow-right ms-1"></i></Link>
       </div>
     </section>
   </>);

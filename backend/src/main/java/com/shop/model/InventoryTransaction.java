@@ -2,16 +2,18 @@ package com.shop.model;
 
 import com.shop.enums.InventoryTransactionType;
 import jakarta.persistence.*;
-import lombok.Data;
-import org.hibernate.annotations.CreationTimestamp;
+import lombok.Getter;
+import lombok.Setter;
+import org.hibernate.annotations.Generated;
+import org.hibernate.generator.EventType;
 
 import java.time.LocalDateTime;
 
-@Data
+@Getter
+@Setter
 @Entity
 @Table(name = "inventory_transactions")
 public class InventoryTransaction {
-
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -23,6 +25,7 @@ public class InventoryTransaction {
     @Column(nullable = false)
     private InventoryTransactionType type;
 
+    /** Absolute units moved (always > 0). */
     @Column(nullable = false)
     private Integer quantity;
 
@@ -34,7 +37,13 @@ public class InventoryTransaction {
 
     private String reason;
 
-    @CreationTimestamp
-    @Column(name = "created_at")
+    @Column(name = "order_id")
+    private Long orderId;
+
+    @Column(name = "actor_user_id")
+    private Long actorUserId;
+
+    @Generated(event = EventType.INSERT)
+    @Column(name = "created_at", insertable = false, updatable = false)
     private LocalDateTime createdAt;
 }

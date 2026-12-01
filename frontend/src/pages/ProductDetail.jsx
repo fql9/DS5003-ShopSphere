@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
-import { useParams, Link } from 'react-router-dom';
-import { products as productsApi, cart } from '../services/api';
-import { normalizeProduct, initReveal, showToast } from '../utils/helpers';
-import { WishlistStore } from '../utils/wishlist';
+import { useParams, Link, useNavigate, useLocation } from 'react-router-dom';
+import { products as productsApi, cart, getApiError } from '../services/api';
+import { normalizeProduct, initReveal, showToast, money, FLAT_SHIPPING, FREE_SHIPPING_THRESHOLD } from '../utils/helpers';
+import { useAuth } from '../context/AuthContext';
+import { useCommerce } from '../context/CommerceContext';
 import ProductCard from '../components/ProductCard';
 
 export default function ProductDetail() {
@@ -11,14 +12,17 @@ export default function ProductDetail() {
   const [related, setRelated]     = useState([]);
   const [qty, setQty]             = useState(1);
   const [loading, setLoading]     = useState(true);
-  const [wishlisted, setWishlisted] = useState(false);
+  const { user } = useAuth();
+  const { isWishlisted, toggleWishlist: toggle, refreshCart } = useCommerce();
+  const nav = useNavigate();
+  const loc = useLocation();
+  const wishlisted = product ? isWishlisted(product.id) : false;
 
   useEffect(() => {
     setLoading(true);
     productsApi.getById(id).then(r => {
       const p = normalizeProduct(r.data);
       setProduct(p);
-      setWishlisted(WishlistStore.has(p.id));
       productsApi.getAll().then(all => {
         const rel = (all.data || [])
           .map(normalizeProduct)
@@ -33,26 +37,25 @@ export default function ProductDetail() {
 
   const changeQty = (d) => setQty(q => Math.max(1, Math.min(product?.qty || 1, q + d)));
 
+  const requireLogin = () => {
+    if (user) return true;
+    showToast('Please log in to continue', true);
+    nav('/login', { state: { from: loc.pathname + loc.search } });
+    return false;
+  };
+
   const addToCart = async () => {
-    try { await cart.add(product.id, qty); showToast('Added to cart!'); }
-    catch { showToast('Failed to add to cart', true); }
+    if (!requireLogin()) return false;
+    try { await cart.add(product.id, qty); showToast('Added to cart!'); refreshCart(); return true; }
+    catch (err) { showToast(getApiError(err, 'Failed to add to cart').message, true); return false; }
   };
 
   const buyNow = async () => {
-    try { await cart.add(product.id, qty); window.location.href = '/checkout'; }
-    catch { showToast('Failed to add to cart', true); }
+    if (await addToCart()) nav('/checkout');
   };
 
   const toggleWishlist = () => {
-    if (wishlisted) {
-      WishlistStore.remove(product.id);
-      setWishlisted(false);
-      showToast('Removed from wishlist');
-    } else {
-      WishlistStore.add(product);
-      setWishlisted(true);
-      showToast('Added to wishlist!');
-    }
+    showToast(toggle(product) ? 'Added to wishlist!' : 'Removed from wishlist');
   };
 
   if (loading) return (
@@ -118,19 +121,19 @@ export default function ProductDetail() {
           <div className="d-flex align-items-center gap-3 mb-4">
             <span className="fw-semibold">Quantity:</span>
             <div className="qty-selector">
-              <button onClick={() => changeQty(-1)}>−</button>
-              <input type="text" value={qty} readOnly />
-              <button onClick={() => changeQty(1)}>+</button>
+              <button type="button" aria-label="Decrease quantity" onClick={() => changeQty(-1)}>−</button>
+              <input type="text" value={qty} readOnly aria-label="Quantity" />
+              <button type="button" aria-label="Increase quantity" onClick={() => changeQty(1)}>+</button>
             </div>
           </div>
 
           {/* Action buttons */}
           <div className="d-flex gap-3 flex-wrap mb-3">
-            <button className="btn btn-outline-violet btn-lg flex-grow-1"
+            <button type="button" className="btn btn-outline-violet btn-lg flex-grow-1"
               disabled={product.qty <= 0} onClick={addToCart}>
               <i className="bi bi-cart-plus me-1"></i> Add to Cart
             </button>
-            <button className="btn btn-coral btn-lg flex-grow-1"
+            <button type="button" className="btn btn-coral btn-lg flex-grow-1"
               disabled={product.qty <= 0} onClick={buyNow}>
               <i className="bi bi-lightning-charge-fill me-1"></i> Buy Now
             </button>
@@ -138,6 +141,8 @@ export default function ProductDetail() {
 
           {/* Wishlist button */}
           <button
+            type="button"
+            aria-pressed={wishlisted}
             className={`btn w-100 mb-4${wishlisted ? ' btn-danger' : ' btn-light-soft'}`}
             onClick={toggleWishlist}>
             <i className={`bi bi-heart${wishlisted ? '-fill' : ''} me-1`}></i>
@@ -146,9 +151,8 @@ export default function ProductDetail() {
 
           {/* Trust badges */}
           <div className="row g-3 small text-muted text-center">
-            <div className="col-4"><i className="bi bi-truck fs-5 text-violet d-block mb-1"></i>Free Delivery</div>
-            <div className="col-4"><i className="bi bi-arrow-counterclockwise fs-5 text-violet d-block mb-1"></i>7-Day Returns</div>
-            <div className="col-4"><i className="bi bi-shield-check fs-5 text-violet d-block mb-1"></i>Secure Payment</div>
+            <div className="col-6"><i className="bi bi-truck fs-5 text-violet d-block mb-1" aria-hidden="true"></i>Free shipping on orders of {money(FREE_SHIPPING_THRESHOLD)}+ (flat {money(FLAT_SHIPPING)} below)</div>
+            <div className="col-6"><i className="bi bi-info-circle fs-5 text-violet d-block mb-1" aria-hidden="true"></i>Demo store: payments are simulated</div>
           </div>
         </div>
       </div>

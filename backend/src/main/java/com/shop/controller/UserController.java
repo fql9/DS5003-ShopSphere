@@ -3,11 +3,23 @@ package com.shop.controller;
 import com.shop.dto.LoginRequest;
 import com.shop.dto.RegisterRequest;
 import com.shop.dto.UserResponse;
-import com.shop.model.User;
+import com.shop.security.ShopUserPrincipal;
 import com.shop.service.UserService;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.core.context.SecurityContext;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.web.context.SecurityContextRepository;
+import org.springframework.security.web.csrf.CsrfTokenRepository;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
@@ -16,39 +28,59 @@ import org.springframework.web.bind.annotation.*;
 public class UserController {
 
     private final UserService userService;
+    private final AuthenticationManager authenticationManager;
+    private final SecurityContextRepository securityContextRepository;
+    private final CsrfTokenRepository csrfTokenRepository;
 
     @PostMapping("/register")
-    public ResponseEntity<?> register(@RequestBody RegisterRequest req) {
-        return userService.register(req)
-            ? ResponseEntity.status(201).body("User Registered Successfully")
-            : ResponseEntity.status(409).body("Email Already Exists");
+    public ResponseEntity<UserResponse> register(@Valid @RequestBody RegisterRequest req) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(userService.register(req));
     }
 
     @PostMapping("/login")
-    public ResponseEntity<?> login(@RequestBody LoginRequest req, HttpSession session) {
-        User user = userService.login(req);
-        if (user == null) return ResponseEntity.status(401).body("Invalid Email or Password");
-        session.setAttribute("userId", user.getId());
-        session.setAttribute("role",   user.getRole().name());
-        session.setAttribute("name",   user.getName());
-        session.setAttribute("email",  user.getEmail());
-        // Return full UserResponse so frontend gets id, name, email, role, status
-        return ResponseEntity.ok(userService.toResponse(user));
+    public UserResponse login(@Valid @RequestBody LoginRequest req,
+                              HttpServletRequest request, HttpServletResponse response) {
+        Authentication auth = authenticationManager.authenticate(
+                UsernamePasswordAuthenticationToken.unauthenticated(
+                        UserService.normalizeEmail(req.email()), req.password()));
+        ShopUserPrincipal principal = (ShopUserPrincipal) auth.getPrincipal();
+
+        SecurityContext context = SecurityContextHolder.createEmptyContext();
+        context.setAuthentication(auth);
+        SecurityContextHolder.setContext(context);
+
+        // Session fixation defence: rotate the id of any pre-login session, else start a fresh one.
+        if (request.getSession(false) != null) {
+            request.changeSessionId();
+        }
+        HttpSession session = request.getSession(true);
+        securityContextRepository.saveContext(context, request, response);
+
+        // Backward-compatible attributes for any code still reading the session directly.
+        session.setAttribute("userId", principal.getId());
+        session.setAttribute("role", principal.getRole().name());
+        session.setAttribute("name", principal.getName());
+        session.setAttribute("email", principal.getEmail());
+
+        // Rotate the CSRF token on privilege change.
+        csrfTokenRepository.saveToken(csrfTokenRepository.generateToken(request), request, response);
+
+        return userService.getResponse(principal.getId());
     }
 
     @PostMapping("/logout")
-    public ResponseEntity<?> logout(HttpSession session) {
-        session.invalidate();
-        return ResponseEntity.ok("Logout Successful");
+    public ResponseEntity<Void> logout(HttpServletRequest request, HttpServletResponse response) {
+        HttpSession session = request.getSession(false);
+        if (session != null) {
+            session.invalidate();
+        }
+        SecurityContextHolder.clearContext();
+        csrfTokenRepository.saveToken(null, request, response);
+        return ResponseEntity.noContent().build();
     }
 
     @GetMapping("/me")
-    public ResponseEntity<?> me(HttpSession session) {
-        Long userId = (Long) session.getAttribute("userId");
-        if (userId == null) return ResponseEntity.status(401).body("Please Login First");
-        // Return same shape as login so frontend always gets {id, name, email, role}
-        return userService.findById(userId)
-            .map(u -> ResponseEntity.ok(userService.toResponse(u)))
-            .orElse(ResponseEntity.status(401).build());
+    public UserResponse me(@AuthenticationPrincipal ShopUserPrincipal principal) {
+        return userService.getResponse(principal.getId());
     }
 }

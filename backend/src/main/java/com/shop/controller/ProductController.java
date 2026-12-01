@@ -1,12 +1,17 @@
 package com.shop.controller;
 
-import com.shop.model.Product;
+import com.shop.dto.ProductResponse;
+import com.shop.dto.ProductUpsertRequest;
+import com.shop.security.ShopUserPrincipal;
 import com.shop.service.ProductService;
-import jakarta.servlet.http.HttpSession;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
+import java.net.URI;
 import java.util.List;
 
 @RestController
@@ -17,51 +22,34 @@ public class ProductController {
     private final ProductService productService;
 
     @GetMapping
-    public List<Product> getAll() {
-        return productService.getAll();
+    public List<ProductResponse> getAll(@RequestParam(required = false) String category,
+                                        @RequestParam(required = false, name = "q") String query) {
+        return productService.getAll(category, query);
     }
 
     @GetMapping("/{id}")
-    public ResponseEntity<Product> getById(@PathVariable Long id) {
-        return productService.getById(id)
-                .map(ResponseEntity::ok)
-                .orElse(ResponseEntity.notFound().build());
+    public ProductResponse getById(@PathVariable Long id) {
+        return productService.getById(id);
     }
 
     @PostMapping
-    public ResponseEntity<?> create(@RequestBody Product product, HttpSession session) {
-        ResponseEntity<?> denied = requireAdmin(session);
-        if (denied != null) return denied;
-        return ResponseEntity.status(201).body(productService.save(product));
+    public ResponseEntity<ProductResponse> create(@Valid @RequestBody ProductUpsertRequest req,
+                                                  @AuthenticationPrincipal ShopUserPrincipal admin) {
+        ProductResponse created = productService.create(req, admin.getId());
+        URI location = ServletUriComponentsBuilder.fromCurrentRequest().path("/{id}")
+                .buildAndExpand(created.id()).toUri();
+        return ResponseEntity.created(location).body(created);
     }
 
+    /** Updates metadata only; stock is managed through /api/admin/inventory. */
     @PutMapping("/{id}")
-    public ResponseEntity<?> update(@PathVariable Long id,
-                                    @RequestBody Product product,
-                                    HttpSession session) {
-        ResponseEntity<?> denied = requireAdmin(session);
-        if (denied != null) return denied;
-        return productService.update(id, product)
-                ? ResponseEntity.ok("Updated")
-                : ResponseEntity.notFound().build();
+    public ProductResponse update(@PathVariable Long id, @Valid @RequestBody ProductUpsertRequest req) {
+        return productService.update(id, req);
     }
 
     @DeleteMapping("/{id}")
-    public ResponseEntity<?> delete(@PathVariable Long id, HttpSession session) {
-        ResponseEntity<?> denied = requireAdmin(session);
-        if (denied != null) return denied;
-        return productService.delete(id)
-                ? ResponseEntity.ok("Deleted")
-                : ResponseEntity.notFound().build();
-    }
-
-    private ResponseEntity<?> requireAdmin(HttpSession session) {
-        if (session == null || session.getAttribute("userId") == null) {
-            return ResponseEntity.status(401).body("Please login first");
-        }
-        if (!"ADMIN".equals(session.getAttribute("role"))) {
-            return ResponseEntity.status(403).body("Access denied");
-        }
-        return null;
+    public ResponseEntity<Void> delete(@PathVariable Long id) {
+        productService.delete(id);
+        return ResponseEntity.noContent().build();
     }
 }

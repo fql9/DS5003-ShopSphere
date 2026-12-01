@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { admin } from '../../services/api';
+import { admin, getApiError } from '../../services/api';
 import { showToast } from '../../utils/helpers';
 import AdminLayout from './AdminLayout';
 
@@ -17,7 +17,7 @@ export default function UserManagement() {
       await admin.updateUserStatus(id, newStatus);
       setUsers(prev => prev.map(u => u.id === id ? { ...u, status: newStatus } : u));
       showToast(`User ${newStatus === 'ACTIVE' ? 'unblocked' : 'blocked'} successfully`);
-    } catch { showToast('Failed to update user', true); }
+    } catch (err) { showToast(getApiError(err, 'Failed to update user').message, true); }
   };
 
   const list = users.filter(u => u.name.toLowerCase().includes(search.toLowerCase()) || u.email.toLowerCase().includes(search.toLowerCase()));

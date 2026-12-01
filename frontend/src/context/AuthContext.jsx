@@ -1,5 +1,5 @@
-import { createContext, useContext, useState, useEffect } from 'react';
-import { auth } from '../services/api';
+import { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import { auth, getApiError, invalidateCsrf, setUnauthorizedHandler } from '../services/api';
 
 const AuthContext = createContext(null);
 
@@ -9,9 +9,16 @@ function normalize(data) {
     id:     data.id     || data.userId || null,
     name:   data.name   || '',
     email:  data.email  || '',
+    phone:  data.phone  || '',
     role:   data.role   || 'CUSTOMER',
     status: data.status || 'ACTIVE',
   };
+}
+
+/** Error thrown by login(): carries the backend `code` (e.g. ACCOUNT_BLOCKED, INVALID_CREDENTIALS). */
+function toAuthError(err) {
+  const info = getApiError(err, 'Login failed. Please try again.');
+  return Object.assign(new Error(info.message), { code: info.code, status: info.status });
 }
 
 export function AuthProvider({ children }) {
@@ -21,26 +28,35 @@ export function AuthProvider({ children }) {
   useEffect(() => {
     auth.me()
       .then(r => setUser(normalize(r.data)))
-      .catch(() => setUser(null))   // 401 = not logged in, stay on current page
+      .catch(() => setUser(null))   // 401 = not logged in
       .finally(() => setLoading(false));
   }, []);
 
-  const login = async (email, password) => {
-    const r = await auth.login({ email, password });
-    const u = normalize(r.data);
-    // Block blocked users from entering the app
-    if (u.status === 'BLOCKED') {
-      await auth.logout().catch(() => {});
-      throw new Error('BLOCKED');
-    }
-    setUser(u);
-    return u;
-  };
+  // A 401 from any protected API call means the session is gone: clear the user and let
+  // <Protected> redirect to /login (it stores the current URL as the return target).
+  // We deliberately do NOT hard-redirect, so the return URL and in-memory state survive.
+  useEffect(() => {
+    setUnauthorizedHandler(() => setUser(null));
+    return () => setUnauthorizedHandler(null);
+  }, []);
 
-  const logout = async () => {
+  const login = useCallback(async (email, password) => {
+    try {
+      const r = await auth.login({ email, password });
+      invalidateCsrf(); // the server rotates the CSRF token on login
+      const u = normalize(r.data);
+      setUser(u);
+      return u;
+    } catch (err) {
+      throw toAuthError(err);
+    }
+  }, []);
+
+  const logout = useCallback(async () => {
     await auth.logout().catch(() => {});
+    invalidateCsrf();
     setUser(null);
-  };
+  }, []);
 
   return (
     <AuthContext.Provider value={{ user, login, logout, loading }}>

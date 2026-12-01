@@ -1,108 +1,111 @@
-import { useEffect, useState } from 'react';
-import { Link, useSearchParams, useNavigate } from 'react-router-dom';
-import { orders as ordersApi, products as productsApi } from '../services/api';
-import { normalizeProduct } from '../utils/helpers';
+import { useCallback, useEffect, useState } from 'react';
+import { Link, useParams } from 'react-router-dom';
+import { orders as ordersApi, getApiError } from '../services/api';
 import { useAuth } from '../context/AuthContext';
+import { useCommerce } from '../context/CommerceContext';
+import AsyncState from '../components/AsyncState';
+import PricingBreakdown from '../components/PricingBreakdown';
+import { formatDate, money, paymentStatusLabel } from '../utils/helpers';
+
+const PLACEHOLDER = 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=100&q=80';
 
 export default function OrderConfirmation() {
-  const [order, setOrder] = useState(null);
-  const [items, setItems] = useState([]);
-  const [products, setProducts] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const { orderId } = useParams();
   const { user } = useAuth();
-  const [searchParams] = useSearchParams();
-  const nav = useNavigate();
+  const { refreshCart } = useCommerce();
+  const [details, setDetails] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError]     = useState('');
 
-  useEffect(() => {
-    const placeCOD = searchParams.get('cod') === '1';
-    const run = async () => {
-      try {
-        if (placeCOD) {
-          await ordersApi.place({
-            shippingAddress: sessionStorage.getItem('shipping_address') || '',
-            paymentMethod: 'COD'
-          });
-        }
-        const [myOrders, allProds] = await Promise.all([ordersApi.myOrders(), productsApi.getAll()]);
-        const latest = (myOrders.data || []).sort((a, b) => b.id - a.id)[0];
-        if (!latest) throw new Error('No order found');
-        const details = await ordersApi.getById(latest.id);
-        setOrder(details.data.order);
-        setItems(details.data.items || []);
-        setProducts((allProds.data || []).map(normalizeProduct));
-      } catch { nav('/products'); }
-      finally { setLoading(false); }
-    };
-    run();
-  }, []);
+  const load = useCallback(async () => {
+    setLoading(true); setError('');
+    try {
+      const r = await ordersApi.getById(orderId); // read-only: the order was already placed
+      setDetails(r.data);
+    } catch (err) {
+      setError(getApiError(err, 'Could not load this order.').message);
+    } finally { setLoading(false); }
+  }, [orderId]);
 
-  if (loading) return <div className="container py-5 text-center"><div className="loader-ring mx-auto"></div></div>;
-  if (!order) return null;
+  useEffect(() => { load(); refreshCart(); }, [load]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const dateStr = order.orderDate ? new Date(order.orderDate).toLocaleDateString('en-IN', { year: 'numeric', month: 'long', day: 'numeric' }) : new Date().toLocaleDateString('en-IN');
+  const order = details?.order;
+  const items = details?.items || [];
 
   return (
     <div className="container py-5" style={{ maxWidth: 760 }}>
-      <div className="text-center mb-5">
-        <div className="success-check"><i className="bi bi-check-lg"></i></div>
-        <h2 className="mb-2">Order Placed Successfully!</h2>
-        <p className="text-muted">Thank you for shopping with ShopWith_Us. A confirmation email is on its way.</p>
-      </div>
+      <AsyncState loading={loading} error={error} onRetry={load} loadingText="Loading your order...">
+        {order && (
+          <>
+            <div className="text-center mb-5">
+              <div className="success-check"><i className="bi bi-check-lg" aria-hidden="true"></i></div>
+              <h2 className="mb-2">Order Placed</h2>
+              <p className="text-muted mb-0">
+                Thank you for shopping with ShopSphere (DS5003 course demo). You can follow this order any time under{' '}
+                <Link to="/orders">My Orders</Link>.
+              </p>
+            </div>
 
-      <div className="invoice-box">
-        <div className="d-flex justify-content-between flex-wrap mb-4 pb-3 border-bottom">
-          <div>
-            <h5 className="mb-1">Order #{order.id}</h5>
-            <small className="text-muted">Placed on {dateStr}</small>
-          </div>
-          <span className="badge text-bg-success align-self-start rounded-pill px-3 py-2">{order.status}</span>
-        </div>
-        <div className="row mb-4">
-          <div className="col-md-6">
-            <h6 className="text-violet small text-uppercase">Customer Details</h6>
-            <p className="mb-0 small">{user?.name}</p>
-          </div>
-          <div className="col-md-6">
-            <h6 className="text-violet small text-uppercase">Shipping Address</h6>
-            <p className="mb-0 small">{order.shippingAddress || 'Not provided'}</p>
-          </div>
-        </div>
-        <h6 className="text-violet small text-uppercase mb-3">Order Items</h6>
-        <table className="table">
-          <thead><tr className="small text-muted"><th>Product</th><th>Qty</th><th className="text-end">Price</th></tr></thead>
-          <tbody>
-            {items.map(i => {
-              const p = products.find(pr => pr.id === i.productId);
-              return (
-                <tr key={i.id}>
-                  <td>
-                    <div className="d-flex align-items-center gap-2">
-                      <img src={p ? p.img : 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=100&q=80'} style={{ width: 44, height: 44, borderRadius: 8, objectFit: 'cover' }} alt="" />
-                      <span className="small">{p ? p.name : `Product #${i.productId}`}</span>
-                    </div>
-                  </td>
-                  <td>{i.quantity}</td>
-                  <td className="text-end">₹{(Number(i.price) * i.quantity).toLocaleString('en-IN')}</td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-        <div className="d-flex justify-content-end">
-          <div style={{ minWidth: 240 }}>
-            <div className="summary-row total"><span>Total Paid</span><span>₹{Number(order.totalAmount).toLocaleString('en-IN')}</span></div>
-          </div>
-        </div>
-      </div>
+            <div className="invoice-box">
+              <div className="d-flex justify-content-between flex-wrap mb-4 pb-3 border-bottom">
+                <div>
+                  <h5 className="mb-1">Order #{order.id}</h5>
+                  <small className="text-muted">Placed on {formatDate(order.orderDate)}</small>
+                </div>
+                <span className="badge text-bg-success align-self-start rounded-pill px-3 py-2">{order.status}</span>
+              </div>
+              <div className="row mb-4 g-3">
+                <div className="col-md-4">
+                  <h6 className="text-violet small text-uppercase">Customer</h6>
+                  <p className="mb-0 small">{user?.name}</p>
+                </div>
+                <div className="col-md-4">
+                  <h6 className="text-violet small text-uppercase">Shipping Address</h6>
+                  <p className="mb-0 small">{order.shippingAddress || 'Not provided'}</p>
+                </div>
+                <div className="col-md-4">
+                  <h6 className="text-violet small text-uppercase">Payment</h6>
+                  <p className="mb-0 small">{order.paymentMethod}</p>
+                  <p className="mb-0 small text-muted">{paymentStatusLabel(order.paymentStatus, order.paymentMethod)}</p>
+                </div>
+              </div>
+              <h6 className="text-violet small text-uppercase mb-3">Order Items</h6>
+              <table className="table">
+                <thead><tr className="small text-muted"><th>Product</th><th>Qty</th><th className="text-end">Price</th></tr></thead>
+                <tbody>
+                  {items.map(i => (
+                    <tr key={i.id}>
+                      <td>
+                        <div className="d-flex align-items-center gap-2">
+                          <img src={i.imageUrl || PLACEHOLDER} style={{ width: 44, height: 44, borderRadius: 8, objectFit: 'cover' }} alt="" />
+                          <span className="small">{i.productName || `Product #${i.productId}`}</span>
+                        </div>
+                      </td>
+                      <td>{i.quantity}</td>
+                      <td className="text-end">{money(i.lineTotal, { decimals: true })}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <div className="d-flex justify-content-end">
+                <div style={{ minWidth: 260 }}>
+                  <PricingBreakdown order={order} totalLabel={order.paymentMethod === 'COD' ? 'Total Due' : 'Order Total'} />
+                </div>
+              </div>
+            </div>
 
-      <div className="d-flex gap-3 justify-content-center mt-4">
-        <button className="btn btn-light-soft btn-lg" onClick={() => window.print()}>
-          <i className="bi bi-printer me-1"></i> Print Invoice
-        </button>
-        <Link to="/products" className="btn btn-coral btn-lg">
-          <i className="bi bi-bag me-1"></i> Continue Shopping
-        </Link>
-      </div>
+            <div className="d-flex gap-3 justify-content-center mt-4 flex-wrap">
+              <button type="button" className="btn btn-light-soft btn-lg" onClick={() => window.print()}>
+                <i className="bi bi-printer me-1" aria-hidden="true"></i> Print Summary
+              </button>
+              <Link to={`/order-details/${order.id}`} className="btn btn-light-soft btn-lg">View Order Details</Link>
+              <Link to="/products" className="btn btn-coral btn-lg">
+                <i className="bi bi-bag me-1" aria-hidden="true"></i> Continue Shopping
+              </Link>
+            </div>
+          </>
+        )}
+      </AsyncState>
     </div>
   );
 }

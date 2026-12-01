@@ -1,4 +1,4 @@
-INSERT OR IGNORE INTO products
+INSERT INTO products
 (id, name, description, category, price, mrp, quantity, image_url)
 VALUES
 (1, 'AeroBeat Wireless Earbuds', 'True wireless earbuds with active noise cancellation and 30-hour battery.', 'Electronics', 2999.00, 4499.00, 48, 'https://images.unsplash.com/photo-1590658268037-6bf12165a8df?w=600&q=80'),
@@ -13,3 +13,9 @@ VALUES
 (10, 'Cocoon Memory Foam Pillow', 'Ergonomic support pillow with breathable cover.', 'Home', 1099.00, 1499.00, 90, 'https://images.unsplash.com/photo-1584100936595-c0654b55a2e2?w=600&q=80'),
 (11, 'Voyage Travel Trolley', 'Hardshell trolley bag with spinner wheels.', 'Fashion', 4299.00, 5999.00, 18, 'https://images.unsplash.com/photo-1565026057447-bc90a3dceb87?w=600&q=80'),
 (12, 'Flux Mechanical Keyboard', 'Mechanical keyboard with RGB backlight.', 'Electronics', 3499.00, 4299.00, 39, 'https://images.unsplash.com/photo-1587829741301-dc798b83add3?w=600&q=80');
+
+INSERT INTO inventory_transactions
+(product_id, type, quantity, previous_quantity, new_quantity, reason)
+SELECT id, 'OPENING_BALANCE', quantity, 0, quantity, 'Initial catalogue seed'
+FROM products
+WHERE quantity > 0;

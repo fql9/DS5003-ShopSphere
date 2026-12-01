@@ -46,7 +46,7 @@ export default function AdminLayout({ children, title, subtitle }) {
       {/* Sidebar — exact match to original admin-partials.js renderAdminSidebar() */}
       <aside className="admin-sidebar" id="adminSidebar">
         <Link to="/" className="brand-logo text-white mb-4 d-flex">
-          <i className="bi bi-bag-check-fill text-coral"></i>&nbsp;Shop_With_Us
+          <i className="bi bi-bag-check-fill text-coral"></i>&nbsp;ShopSphere
         </Link>
 
         <p className="text-uppercase small opacity-50 mb-2" style={{ fontSize: '.72rem', letterSpacing: '.08em' }}>Main</p>
@@ -67,7 +67,7 @@ export default function AdminLayout({ children, title, subtitle }) {
         {/* Topbar — exact match to renderAdminTopbar() */}
         <div className="admin-topbar flex-wrap gap-3">
           <div className="d-flex align-items-center gap-3">
-            <button className="btn btn-light-soft d-lg-none"
+            <button type="button" className="btn btn-light-soft d-lg-none" aria-label="Toggle sidebar"
               onClick={() => document.getElementById('adminSidebar').classList.toggle('show')}>
               <i className="bi bi-list"></i>
             </button>
@@ -77,7 +77,6 @@ export default function AdminLayout({ children, title, subtitle }) {
             </div>
           </div>
           <div className="d-flex align-items-center gap-3">
-            <button className="icon-btn"><i className="bi bi-bell"></i></button>
             <div className="d-flex align-items-center gap-2">
               <img src={`https://ui-avatars.com/api/?name=${encodeURIComponent(user?.name || 'Admin')}&background=0B0B0C&color=C9A24B&size=80`}
                 style={{ width: 38, height: 38, borderRadius: '50%', objectFit: 'cover' }} alt="Admin" />

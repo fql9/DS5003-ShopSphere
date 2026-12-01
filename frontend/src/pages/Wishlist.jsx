@@ -1,38 +1,32 @@
-import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { cart } from '../services/api';
-import { WishlistStore } from '../utils/wishlist';
+import { cart, getApiError } from '../services/api';
 import { showToast } from '../utils/helpers';
 import { useAuth } from '../context/AuthContext';
+import { useCommerce } from '../context/CommerceContext';
 
 export default function Wishlist() {
-  const [items, setItems] = useState([]);
   const { user } = useAuth();
+  const { wishlist: items, removeFromWishlist, clearWishlist, refreshCart } = useCommerce();
   const nav = useNavigate();
 
-  const refresh = () => setItems(WishlistStore.get());
-  useEffect(() => { refresh(); }, []);
-
   const remove = (id) => {
-    WishlistStore.remove(id);
+    removeFromWishlist(id);
     showToast('Removed from wishlist');
-    refresh();
   };
 
   const moveToCart = async (p) => {
-    if (!user) { nav('/login'); return; }
+    if (!user) { nav('/login', { state: { from: '/wishlist' } }); return; }
     try {
       await cart.add(p.id, 1);
-      WishlistStore.remove(p.id);
+      removeFromWishlist(p.id);
       showToast('Moved to cart');
-      refresh();
-    } catch { showToast('Failed to add to cart', true); }
+      refreshCart();
+    } catch (err) { showToast(getApiError(err, 'Failed to add to cart').message, true); }
   };
 
   const clearAll = () => {
-    WishlistStore.clear();
+    clearWishlist();
     showToast('Wishlist cleared');
-    refresh();
   };
 
   return (
@@ -47,7 +41,7 @@ export default function Wishlist() {
           <p className="text-muted small mb-0">{items.length} item{items.length !== 1 ? 's' : ''} saved</p>
         </div>
         {items.length > 0 && (
-          <button className="btn btn-light-soft" onClick={clearAll}>
+          <button type="button" className="btn btn-light-soft" onClick={clearAll}>
             <i className="bi bi-trash3 me-1"></i> Clear All
           </button>
         )}
@@ -72,7 +66,9 @@ export default function Wishlist() {
                     <img src={p.img} alt={p.name} loading="lazy" />
                   </Link>
                   <button
+                    type="button"
                     className="wishlist-btn is-active"
+                    aria-label={`Remove ${p.name} from wishlist`}
                     title="Remove from wishlist"
                     onClick={() => remove(p.id)}>
                     <i className="bi bi-heart-fill"></i>
@@ -92,6 +88,7 @@ export default function Wishlist() {
                       )}
                     </div>
                     <button
+                      type="button"
                       className="btn btn-primary w-100 mt-2 btn-sm-pill"
                       onClick={() => moveToCart(p)}>
                       <i className="bi bi-cart-plus me-1"></i> Move to Cart

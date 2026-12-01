@@ -1,33 +1,31 @@
-import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { cart } from '../services/api';
+import { useCommerce } from '../context/CommerceContext';
+import { cart, getApiError } from '../services/api';
 import { showToast } from '../utils/helpers';
-import { WishlistStore } from '../utils/wishlist';
 
 export default function ProductCard({ p }) {
   const { user } = useAuth();
-  const [wishlisted, setWishlisted] = useState(WishlistStore.has(p.id));
+  const { isWishlisted, toggleWishlist: toggle, refreshCart } = useCommerce();
+  const nav = useNavigate();
+  const loc = useLocation();
+  const wishlisted = isWishlisted(p.id);
   const off = p.mrp ? Math.round((1 - p.price / p.mrp) * 100) : 0;
 
   const addToCart = async (e) => {
     e.preventDefault();
-    if (!user) { showToast('Please login to add to cart', true); return; }
-    try { await cart.add(p.id, 1); showToast('Added to cart!'); }
-    catch { showToast('Failed to add to cart', true); }
+    if (!user) {
+      showToast('Please log in to add to cart', true);
+      nav('/login', { state: { from: loc.pathname + loc.search } });
+      return;
+    }
+    try { await cart.add(p.id, 1); showToast('Added to cart!'); refreshCart(); }
+    catch (err) { showToast(getApiError(err, 'Failed to add to cart').message, true); }
   };
 
   const toggleWishlist = (e) => {
     e.preventDefault();
-    if (wishlisted) {
-      WishlistStore.remove(p.id);
-      setWishlisted(false);
-      showToast('Removed from wishlist');
-    } else {
-      WishlistStore.add(p);
-      setWishlisted(true);
-      showToast('Added to wishlist!');
-    }
+    showToast(toggle(p) ? 'Added to wishlist!' : 'Removed from wishlist');
   };
 
   return (
@@ -38,12 +36,15 @@ export default function ProductCard({ p }) {
           <img src={p.img} alt={p.name} loading="lazy" />
         </Link>
 
-        {/* Heart wishlist button — same as original */}
+        {/* Heart wishlist button */}
         <button
           className={`wishlist-btn${wishlisted ? ' is-active' : ''}`}
+          type="button"
+          aria-label={wishlisted ? 'Remove from wishlist' : 'Add to wishlist'}
+          aria-pressed={wishlisted}
           title={wishlisted ? 'Remove from wishlist' : 'Add to wishlist'}
           onClick={toggleWishlist}>
-          <i className={`bi bi-heart${wishlisted ? '-fill' : ''}`}></i>
+          <i className={`bi bi-heart${wishlisted ? '-fill' : ''}`} aria-hidden="true"></i>
         </button>
 
         <div className="p-3">
@@ -64,6 +65,7 @@ export default function ProductCard({ p }) {
             {p.qty <= 0 ? 'Out of stock' : p.qty < 15 ? `Only ${p.qty} left!` : 'In stock'}
           </div>
           <button
+            type="button"
             className="btn btn-primary w-100 mt-2 btn-sm-pill"
             disabled={p.qty <= 0}
             onClick={addToCart}>

@@ -1,15 +1,13 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { cart as cartApi } from '../services/api';
-import { WishlistStore } from '../utils/wishlist';
+import { useCommerce } from '../context/CommerceContext';
 
 export default function Navbar({ active = '' }) {
   const { user, logout } = useAuth();
+  const { cartCount, wishlistCount } = useCommerce();
   const nav = useNavigate();
-  const [cartCount, setCartCount]         = useState(0);
-  const [wishlistCount, setWishlistCount] = useState(0);
-  const [scrolled, setScrolled]           = useState(false);
+  const [scrolled, setScrolled] = useState(false);
 
   // Scroll shadow
   useEffect(() => {
@@ -18,34 +16,16 @@ export default function Navbar({ active = '' }) {
     return () => window.removeEventListener('scroll', fn);
   }, []);
 
-  // Cart count from backend
-  useEffect(() => {
-    if (user) {
-      cartApi.get()
-        .then(r => setCartCount((r.data || []).reduce((s, i) => s + i.quantity, 0)))
-        .catch(() => {});
-    } else {
-      setCartCount(0);
-    }
-  }, [user]);
-
-  // Wishlist count from localStorage — refresh every focus
-  const refreshWishlist = () => setWishlistCount(WishlistStore.count());
-  useEffect(() => {
-    refreshWishlist();
-    window.addEventListener('focus', refreshWishlist);
-    return () => window.removeEventListener('focus', refreshWishlist);
-  }, []);
-
   const handleLogout = async () => { await logout(); nav('/'); };
 
   return (
     <nav className={`navbar navbar-shop navbar-expand-lg${scrolled ? ' scrolled' : ''}`}>
       <div className="container">
         <Link className="brand-logo" to="/">
-          <i className="bi bi-bag-check-fill text-violet"></i>&nbsp;Shop_With_Us
+          <i className="bi bi-bag-check-fill text-violet"></i>&nbsp;ShopSphere
         </Link>
         <button className="navbar-toggler border-0" type="button"
+          aria-label="Toggle navigation" aria-controls="mainNav" aria-expanded="false"
           data-bs-toggle="collapse" data-bs-target="#mainNav">
           <i className="bi bi-list fs-2"></i>
         </button>
@@ -61,9 +41,6 @@ export default function Navbar({ active = '' }) {
             <li className="nav-item">
               <Link className="nav-link nav-link-custom" to="/products#categories">Categories</Link>
             </li>
-            <li className="nav-item">
-              <Link className="nav-link nav-link-custom" to="/#testimonials">Reviews</Link>
-            </li>
           </ul>
 
           <div className="d-flex align-items-center gap-2 mt-3 mt-lg-0">
@@ -71,8 +48,8 @@ export default function Navbar({ active = '' }) {
             {/* Account dropdown */}
             {user ? (
               <div className="dropdown">
-                <button className="icon-btn border-0 dropdown-toggle"
-                  data-bs-toggle="dropdown" title="Account"
+                <button type="button" className="icon-btn border-0 dropdown-toggle"
+                  data-bs-toggle="dropdown" title="Account" aria-label="Account menu"
                   style={{ background: 'none' }}>
                   <i className="bi bi-person"></i>
                 </button>
@@ -95,26 +72,26 @@ export default function Navbar({ active = '' }) {
                   )}
                   <li><hr className="dropdown-divider" /></li>
                   <li>
-                    <button className="dropdown-item text-danger" onClick={handleLogout}>
+                    <button type="button" className="dropdown-item text-danger" onClick={handleLogout}>
                       <i className="bi bi-box-arrow-right me-2"></i>Logout
                     </button>
                   </li>
                 </ul>
               </div>
             ) : (
-              <Link to="/login" className="icon-btn" title="Login / Register">
+              <Link to="/login" className="icon-btn" title="Login / Register" aria-label="Login or register">
                 <i className="bi bi-person"></i>
               </Link>
             )}
 
             {/* Wishlist icon */}
-            <Link to="/wishlist" className="icon-btn" title="Wishlist">
+            <Link to="/wishlist" className="icon-btn" title="Wishlist" aria-label={`Wishlist, ${wishlistCount} item${wishlistCount === 1 ? '' : 's'}`}>
               <i className="bi bi-heart"></i>
               {wishlistCount > 0 && <span className="cart-badge">{wishlistCount}</span>}
             </Link>
 
             {/* Cart icon */}
-            <Link to="/cart" className="icon-btn" title="Cart">
+            <Link to="/cart" className="icon-btn" title="Cart" aria-label={`Cart, ${cartCount} item${cartCount === 1 ? '' : 's'}`}>
               <i className="bi bi-bag"></i>
               {cartCount > 0 && <span className="cart-badge js-cart-count">{cartCount}</span>}
             </Link>

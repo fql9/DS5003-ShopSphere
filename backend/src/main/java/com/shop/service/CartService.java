@@ -1,6 +1,9 @@
 package com.shop.service;
 
 import com.shop.dto.CartItemDTO;
+import com.shop.dto.CartSummaryResponse;
+import com.shop.exception.InsufficientStockException;
+import com.shop.exception.ResourceNotFoundException;
 import com.shop.model.Cart;
 import com.shop.model.Product;
 import com.shop.repository.CartRepository;
@@ -9,9 +12,8 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.util.List;
-import java.util.Optional;
-import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -19,58 +21,86 @@ public class CartService {
 
     private final CartRepository cartRepository;
     private final ProductRepository productRepository;
+    private final OrderPricingService pricingService;
 
-    public void addOrUpdate(Long userId, Long productId, int quantity) {
-        if (quantity <= 0) throw new IllegalArgumentException("Quantity must be greater than zero");
-        Product product = productRepository.findById(productId)
-                .orElseThrow(() -> new IllegalArgumentException("Product not found"));
-        Optional<Cart> existing = cartRepository.findByUserIdAndProductId(userId, productId);
-        int requestedTotal = existing.map(c -> c.getQuantity() + quantity).orElse(quantity);
-        if (product.getQuantity() == null || requestedTotal > product.getQuantity()) {
-            throw new IllegalArgumentException("Requested quantity exceeds available stock");
+    /** Adds quantity to the user's line for the product (creating it if needed). */
+    @Transactional
+    public CartItemDTO addOrUpdate(Long userId, Long productId, int quantity) {
+        if (quantity <= 0) {
+            throw new IllegalArgumentException("Quantity must be greater than zero");
         }
-        Cart cart = existing.orElseGet(Cart::new);
-        cart.setUserId(userId);
-        cart.setProductId(productId);
-        cart.setQuantity(existing.isPresent() ? cart.getQuantity() + quantity : quantity);
-        cartRepository.save(cart);
+        Product product = productRepository.findById(productId)
+                .orElseThrow(() -> ResourceNotFoundException.of("Product", productId));
+
+        Cart cart = cartRepository.findByUserIdAndProductId(userId, productId).orElseGet(() -> {
+            Cart c = new Cart();
+            c.setUserId(userId);
+            c.setProductId(productId);
+            c.setQuantity(0);
+            return c;
+        });
+        int requested = cart.getQuantity() + quantity;
+        requireStock(product, requested);
+        cart.setQuantity(requested);
+        cart = cartRepository.saveAndFlush(cart);
+        return toItem(cart, product);
     }
 
-    public List<CartItemDTO> getByUserId(Long userId) {
-        return cartRepository.findByUserId(userId).stream().map(c -> {
-            Product p = productRepository.findById(c.getProductId()).orElse(null);
-            if (p == null) return null;
-            return new CartItemDTO(c.getId(), p.getId(), p.getName(), p.getPrice(), p.getImageUrl(), c.getQuantity());
-        }).filter(i -> i != null).collect(Collectors.toList());
+    @Transactional
+    public CartItemDTO updateQuantity(Long cartId, Long userId, int quantity) {
+        if (quantity <= 0) {
+            throw new IllegalArgumentException("Quantity must be greater than zero");
+        }
+        Cart cart = cartRepository.findByIdAndUserId(cartId, userId)
+                .orElseThrow(() -> ResourceNotFoundException.of("Cart item", cartId));
+        Product product = productRepository.findById(cart.getProductId())
+                .orElseThrow(() -> ResourceNotFoundException.of("Product", cart.getProductId()));
+        requireStock(product, quantity);
+        cart.setQuantity(quantity);
+        return toItem(cartRepository.saveAndFlush(cart), product);
     }
 
-    public boolean updateQuantity(Long cartId, Long userId, int quantity) {
-        if (quantity <= 0) throw new IllegalArgumentException("Quantity must be greater than zero");
-        return cartRepository.findByIdAndUserId(cartId, userId).map(c -> {
-            Product product = productRepository.findById(c.getProductId())
-                    .orElseThrow(() -> new IllegalArgumentException("Product not found"));
-            if (product.getQuantity() == null || quantity > product.getQuantity()) {
-                throw new IllegalArgumentException("Requested quantity exceeds available stock");
-            }
-            c.setQuantity(quantity);
-            cartRepository.save(c);
-            return true;
-        }).orElse(false);
-    }
-
-    public boolean deleteItem(Long cartId, Long userId) {
-        return cartRepository.findByIdAndUserId(cartId, userId).map(c -> {
-            cartRepository.delete(c);
-            return true;
-        }).orElse(false);
+    @Transactional
+    public void deleteItem(Long cartId, Long userId) {
+        Cart cart = cartRepository.findByIdAndUserId(cartId, userId)
+                .orElseThrow(() -> ResourceNotFoundException.of("Cart item", cartId));
+        cartRepository.delete(cart);
     }
 
     @Transactional
     public void clearCart(Long userId) {
-        cartRepository.deleteByUserId(userId);
+        cartRepository.deleteAllByUserId(userId);
     }
 
+    @Transactional(readOnly = true)
+    public List<CartItemDTO> getByUserId(Long userId) {
+        return cartRepository.findItemsByUserId(userId);
+    }
+
+    @Transactional(readOnly = true)
+    public CartSummaryResponse getSummary(Long userId) {
+        List<CartItemDTO> items = getByUserId(userId);
+        BigDecimal subtotal = items.stream()
+                .map(CartItemDTO::getLineTotal)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        OrderPricingService.Pricing p = pricingService.compute(subtotal);
+        return new CartSummaryResponse(items, p.subtotal(), p.shipping(), p.tax(), p.total(), p.currency());
+    }
+
+    @Transactional(readOnly = true)
     public List<Cart> getRawCartItems(Long userId) {
-        return cartRepository.findByUserId(userId);
+        return cartRepository.findByUserIdOrderByIdAsc(userId);
+    }
+
+    private static void requireStock(Product product, int requested) {
+        int available = product.getQuantity() == null ? 0 : product.getQuantity();
+        if (requested > available) {
+            throw new InsufficientStockException(product.getId(), product.getName(), available, requested);
+        }
+    }
+
+    private static CartItemDTO toItem(Cart c, Product p) {
+        return new CartItemDTO(c.getId(), p.getId(), p.getName(), p.getPrice(), p.getImageUrl(),
+                c.getQuantity(), p.getQuantity());
     }
 }

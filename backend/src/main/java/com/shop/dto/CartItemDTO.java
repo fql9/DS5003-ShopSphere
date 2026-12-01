@@ -1,17 +1,18 @@
 package com.shop.dto;
 
-import lombok.AllArgsConstructor;
-import lombok.Data;
-import lombok.NoArgsConstructor;
-
 import java.math.BigDecimal;
 
-@Data @NoArgsConstructor @AllArgsConstructor
-public class CartItemDTO {
-    private Long cartId;
-    private Long productId;
-    private String productName;
-    private BigDecimal price;
-    private String imageUrl;
-    private int quantity;
+/** Field names are kept stable for the existing frontend. Also used as a JPQL constructor projection. */
+public record CartItemDTO(
+        Long cartId,
+        Long productId,
+        String productName,
+        BigDecimal price,
+        String imageUrl,
+        int quantity,
+        Integer stock
+) {
+    public BigDecimal getLineTotal() {
+        return price.multiply(BigDecimal.valueOf(quantity));
+    }
 }

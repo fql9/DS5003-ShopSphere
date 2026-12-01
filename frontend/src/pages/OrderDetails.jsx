@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams, useNavigate } from 'react-router-dom';
-import { orders as ordersApi, products as productsApi } from '../services/api';
-import { statusBadgeClass, normalizeProduct } from '../utils/helpers';
+import { orders as ordersApi, getApiError } from '../services/api';
+import PricingBreakdown from '../components/PricingBreakdown';
+import { statusBadgeClass, paymentStatusLabel } from '../utils/helpers';
 
 export default function OrderDetails() {
   const { id } = useParams();
@@ -9,21 +10,19 @@ export default function OrderDetails() {
   const [state, setState] = useState('loading'); // loading | error | empty | ready
   const [order, setOrder] = useState(null);
   const [items, setItems] = useState([]);
-  const [products, setProducts] = useState([]);
   const [errorMsg, setErrorMsg] = useState('');
 
   const load = async () => {
     setState('loading');
     try {
       if (!id) { setState('empty'); return; }
-      const [res, allProds] = await Promise.all([ordersApi.getById(id), productsApi.getAll()]);
+      const res = await ordersApi.getById(id);
       if (!res.data || !res.data.order) { setState('empty'); return; }
       setOrder(res.data.order);
       setItems(res.data.items || []);
-      setProducts((allProds.data || []).map(normalizeProduct));
       setState('ready');
     } catch (err) {
-      setErrorMsg(err.response?.data || err.message || 'Something went wrong. Please try again later.');
+      setErrorMsg(getApiError(err, 'Something went wrong. Please try again later.').message);
       setState('error');
     }
   };
@@ -33,17 +32,7 @@ export default function OrderDetails() {
   const formatCurrency = (n) => '₹' + Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const formatDate = (d) => d ? new Date(d).toLocaleDateString('en-IN', { year: 'numeric', month: 'long', day: 'numeric' }) : 'N/A';
 
-  const subtotal = items.reduce((s, i) => s + Number(i.price) * Number(i.quantity), 0);
-  const shipping = order && Number(order.totalAmount) > subtotal ? Number(order.totalAmount) - subtotal : 0;
-
-  const getProductImg = (productId) => {
-    const p = products.find(pr => pr.id === productId);
-    return p ? p.img : 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=100&q=80';
-  };
-  const getProductName = (productId) => {
-    const p = products.find(pr => pr.id === productId);
-    return p ? p.name : `Product #${productId}`;
-  };
+  const PLACEHOLDER = 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=100&q=80';
 
   return (
     <main className="section-sm">
@@ -60,7 +49,7 @@ export default function OrderDetails() {
             <h2 className="section-title mb-0">Order Details</h2>
           </div>
           {state === 'ready' && (
-            <button className="btn btn-outline-violet" onClick={() => window.print()}>
+            <button type="button" className="btn btn-outline-violet" onClick={() => window.print()}>
               <i className="bi bi-download me-1"></i> Download Invoice
             </button>
           )}
@@ -126,6 +115,7 @@ export default function OrderDetails() {
                 <div className="col-md-3 col-6">
                   <p className="stat-label mb-1">Payment Method</p>
                   <p className="fw-semibold mb-0">{order.paymentMethod || 'N/A'}</p>
+                  <p className="small text-muted mb-0">{paymentStatusLabel(order.paymentStatus, order.paymentMethod)}</p>
                 </div>
               </div>
               <hr style={{ borderColor: 'var(--border)', margin: '1.6rem 0' }} />
@@ -158,13 +148,13 @@ export default function OrderDetails() {
                     {items.map(item => (
                       <tr key={item.id}>
                         <td>
-                          <img src={getProductImg(item.productId)} alt={getProductName(item.productId)}
+                          <img src={item.imageUrl || PLACEHOLDER} alt={item.productName || `Product #${item.productId}`}
                             style={{ width: 54, height: 54, objectFit: 'cover', borderRadius: 12, border: '1px solid var(--border)' }} />
                         </td>
-                        <td className="fw-semibold" style={{ color: 'var(--ink)' }}>{getProductName(item.productId)}</td>
+                        <td className="fw-semibold" style={{ color: 'var(--ink)' }}>{item.productName || `Product #${item.productId}`}</td>
                         <td className="text-center">{item.quantity}</td>
                         <td className="text-end">{formatCurrency(item.price)}</td>
-                        <td className="text-end fw-bold" style={{ color: 'var(--ink)' }}>{formatCurrency(Number(item.price) * item.quantity)}</td>
+                        <td className="text-end fw-bold" style={{ color: 'var(--ink)' }}>{formatCurrency(item.lineTotal)}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -177,9 +167,7 @@ export default function OrderDetails() {
               <div className="col-lg-5 col-md-7">
                 <div className="summary-card">
                   <h5 className="section-title mb-3" style={{ fontSize: '1.15rem' }}>Order Summary</h5>
-                  <div className="summary-row"><span>Subtotal</span><span>{formatCurrency(subtotal)}</span></div>
-                  <div className="summary-row"><span>Shipping</span><span>{shipping === 0 ? 'Free' : formatCurrency(shipping)}</span></div>
-                  <div className="summary-row total"><span>Grand Total</span><span className="text-coral">{formatCurrency(order.totalAmount)}</span></div>
+                  <PricingBreakdown order={order} totalLabel="Grand Total" />
                 </div>
               </div>
             </div>

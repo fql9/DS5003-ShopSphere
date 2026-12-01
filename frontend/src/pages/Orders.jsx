@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { orders as ordersApi } from '../services/api';
+import { orders as ordersApi, getApiError } from '../services/api';
 import { statusBadgeClass } from '../utils/helpers';
 
 export default function Orders() {
@@ -11,7 +11,7 @@ export default function Orders() {
   const load = () => {
     setLoading(true); setError('');
     ordersApi.myOrders().then(r => setMyOrders(r.data || []))
-      .catch(err => setError(err.message || 'Something went wrong.'))
+      .catch(err => setError(getApiError(err, 'Something went wrong.').message))
       .finally(() => setLoading(false));
   };
   useEffect(() => { load(); }, []);
@@ -24,7 +24,7 @@ export default function Orders() {
           <div>
             <p className="eyebrow">Account</p>
             <h2 className="section-title mb-1">My Orders</h2>
-            <p className="section-sub mb-0">Track, review and manage everything you've ordered from ShopWith_Us.</p>
+            <p className="section-sub mb-0">Track, review and manage everything you've ordered from ShopSphere.</p>
           </div>
         </div>
 

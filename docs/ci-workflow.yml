@@ -1,0 +1,62 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  sqlite-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: SQLite smoke test (Flyway V1+V2)
+        run: python3 tests/sqlite_smoke_test.py
+      - name: SQLite smoke test (documentation schema copy)
+        run: python3 tests/sqlite_smoke_test.py --schema-only
+      - name: Demo data generator and query-plan experiments
+        run: |
+          python3 database/demo/generate_demo_data.py
+          python3 scripts/run-query-plan-experiments.py
+
+  backend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: maven
+      - name: Maven verify (unit + integration tests on temp SQLite)
+        working-directory: backend
+        run: |
+          mkdir -p data
+          chmod +x mvnw
+          ./mvnw -B verify
+
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install
+        working-directory: frontend
+        run: npm ci
+      - name: Unit tests
+        working-directory: frontend
+        run: npm test
+      - name: Build
+        working-directory: frontend
+        run: npm run build
+      - name: Dependency audit (production, informational)
+        working-directory: frontend
+        continue-on-error: true
+        run: npm audit --omit=dev

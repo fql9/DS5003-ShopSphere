@@ -7,15 +7,9 @@ export default function Footer() {
         <div className="row g-4">
           <div className="col-lg-4">
             <Link className="brand-logo text-white mb-3 d-inline-flex" to="/">
-              <i className="bi bi-bag-check-fill text-coral"></i>&nbsp;Shop_With_Us
+              <i className="bi bi-bag-check-fill text-coral"></i>&nbsp;ShopSphere
             </Link>
-            <p className="small mb-3">Premium products, honest prices, and delivery you can trust. Shop_With_Us brings the best of electronics, fashion and home to your doorstep.</p>
-            <div className="footer-social">
-              <a href="#"><i className="bi bi-facebook"></i></a>
-              <a href="#"><i className="bi bi-instagram"></i></a>
-              <a href="#"><i className="bi bi-twitter-x"></i></a>
-              <a href="#"><i className="bi bi-youtube"></i></a>
-            </div>
+            <p className="small mb-3">ShopSphere is a DS5003 course demo store. Browse electronics, fashion and home products. Free shipping on orders of ₹2,000 or more; flat ₹99 shipping below that. Payments are simulated.</p>
           </div>
           <div className="col-lg-2 col-6">
             <h6>Shop</h6>
@@ -32,29 +26,13 @@ export default function Footer() {
             <Link to="/orders">My Orders</Link>
           </div>
           <div className="col-lg-2 col-6">
-            <h6>Company</h6>
-            <a href="#">About Us</a>
-            <a href="#">Careers</a>
+            <h6>Admin</h6>
             <Link to="/admin/login">Admin Login</Link>
-            <a href="#">Contact</a>
-          </div>
-          <div className="col-lg-2 col-6">
-            <h6>Support</h6>
-            <a href="#">Help Center</a>
-            <a href="#">Returns</a>
-            <a href="#">Shipping Info</a>
-            <a href="#">Track Order</a>
           </div>
         </div>
         <hr className="border-light opacity-10 mt-4" />
         <div className="d-flex flex-column flex-md-row justify-content-between align-items-center small pt-2 gap-2">
-          <span>© 2026 Shop_With_Us. All rights reserved. Built for MCA Advanced Java Project.</span>
-          <span className="d-flex gap-3">
-            <i className="bi bi-credit-card-2-front"></i>
-            <i className="bi bi-paypal"></i>
-            <i className="bi bi-wallet2"></i>
-            <i className="bi bi-google-pay"></i>
-          </span>
+          <span>© 2026 ShopSphere — DS5003 course demo. Not a real store; no real payments or deliveries.</span>
         </div>
       </div>
     </footer>

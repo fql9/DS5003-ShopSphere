@@ -1,17 +1,23 @@
 package com.shop.controller;
 
-import com.shop.model.InventoryTransaction;
-import com.shop.model.Product;
+import com.shop.dto.AdjustStockRequest;
+import com.shop.dto.InventoryTransactionResponse;
+import com.shop.dto.PageResponse;
+import com.shop.dto.ProductResponse;
+import com.shop.dto.StockChangeRequest;
+import com.shop.security.ShopUserPrincipal;
 import com.shop.service.InventoryService;
-import lombok.Data;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
-import jakarta.servlet.http.HttpSession;
-import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 
+/** Admin-only (enforced by SecurityConfig). Every change writes an inventory ledger row. */
 @RestController
 @RequestMapping("/api/admin/inventory")
 @RequiredArgsConstructor
@@ -19,141 +25,54 @@ public class InventoryController {
 
     private final InventoryService inventoryService;
 
-    private ResponseEntity<?> requireAdmin(HttpSession session) {
-        if (session == null || session.getAttribute("userId") == null) {
-            return ResponseEntity.status(HttpServletResponse.SC_UNAUTHORIZED).body("Please login first");
-        }
-        if (!"ADMIN".equals(session.getAttribute("role"))) {
-            return ResponseEntity.status(HttpServletResponse.SC_FORBIDDEN).body("Access denied");
-        }
-        return null;
-    }
-
-    // ==========================================
-    // CURRENT INVENTORY / PRODUCTS
-    // ==========================================
-
     @GetMapping("/products")
-    public ResponseEntity<?> getInventoryProducts(HttpSession session) {
-        ResponseEntity<?> denied = requireAdmin(session);
-        if (denied != null) return denied;
-        return ResponseEntity.ok(inventoryService.getInventoryProducts());
+    public List<ProductResponse> products() {
+        return inventoryService.getInventoryProducts().stream().map(ProductResponse::from).toList();
     }
-
-    // ==========================================
-    // INVENTORY TRANSACTION HISTORY
-    // ==========================================
 
     @GetMapping
-    public ResponseEntity<?> getAll(HttpSession session) {
-        ResponseEntity<?> denied = requireAdmin(session);
-        if (denied != null) return denied;
-        return ResponseEntity.ok(inventoryService.getAllTransactions());
+    public List<InventoryTransactionResponse> allTransactions() {
+        return inventoryService.getAllTransactions();
+    }
+
+    @GetMapping("/paged")
+    public PageResponse<InventoryTransactionResponse> pagedTransactions(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "50") int size) {
+        return PageResponse.from(inventoryService.getTransactionsPage(
+                PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 200))));
     }
 
     @GetMapping("/product/{productId}")
-    public ResponseEntity<?> getProductHistory(
-            @PathVariable Long productId,
-            HttpSession session
-    ) {
-        ResponseEntity<?> denied = requireAdmin(session);
-        if (denied != null) return denied;
-        return ResponseEntity.ok(inventoryService.getProductHistory(productId));
+    public List<InventoryTransactionResponse> productHistory(@PathVariable Long productId) {
+        return inventoryService.getProductHistory(productId);
     }
-
-    // ==========================================
-    // STOCK IN
-    // ==========================================
 
     @PostMapping("/stock-in")
-    public ResponseEntity<?> stockIn(
-            @RequestBody StockRequest request,
-            HttpSession session
-    ) {
-        ResponseEntity<?> denied = requireAdmin(session);
-        if (denied != null) return denied;
-        return ResponseEntity.ok(
-                inventoryService.addStock(
-                        request.getProductId(),
-                        request.getQuantity(),
-                        request.getReason()
-                )
-        );
+    public ResponseEntity<InventoryTransactionResponse> stockIn(@Valid @RequestBody StockChangeRequest req,
+                                                                @AuthenticationPrincipal ShopUserPrincipal admin) {
+        return created(inventoryService.addStock(req.productId(), req.quantity(), req.reason(), admin.getId()));
     }
-
-    // ==========================================
-    // STOCK OUT
-    // ==========================================
 
     @PostMapping("/stock-out")
-    public ResponseEntity<?> stockOut(
-            @RequestBody StockRequest request,
-            HttpSession session
-    ) {
-        ResponseEntity<?> denied = requireAdmin(session);
-        if (denied != null) return denied;
-        return ResponseEntity.ok(
-                inventoryService.removeStock(
-                        request.getProductId(),
-                        request.getQuantity(),
-                        request.getReason()
-                )
-        );
+    public ResponseEntity<InventoryTransactionResponse> stockOut(@Valid @RequestBody StockChangeRequest req,
+                                                                 @AuthenticationPrincipal ShopUserPrincipal admin) {
+        return created(inventoryService.removeStock(req.productId(), req.quantity(), req.reason(), admin.getId()));
     }
-
-    // ==========================================
-    // RETURN
-    // ==========================================
 
     @PostMapping("/return")
-    public ResponseEntity<?> returnStock(
-            @RequestBody StockRequest request,
-            HttpSession session
-    ) {
-        ResponseEntity<?> denied = requireAdmin(session);
-        if (denied != null) return denied;
-        return ResponseEntity.ok(
-                inventoryService.returnStock(
-                        request.getProductId(),
-                        request.getQuantity(),
-                        request.getReason()
-                )
-        );
+    public ResponseEntity<InventoryTransactionResponse> returnStock(@Valid @RequestBody StockChangeRequest req,
+                                                                    @AuthenticationPrincipal ShopUserPrincipal admin) {
+        return created(inventoryService.returnStock(req.productId(), req.quantity(), req.reason(), admin.getId()));
     }
-
-    // ==========================================
-    // ADJUST
-    // ==========================================
 
     @PostMapping("/adjust")
-    public ResponseEntity<?> adjust(
-            @RequestBody AdjustRequest request,
-            HttpSession session
-    ) {
-        ResponseEntity<?> denied = requireAdmin(session);
-        if (denied != null) return denied;
-        return ResponseEntity.ok(
-                inventoryService.adjustStock(
-                        request.getProductId(),
-                        request.getQuantity(),
-                        request.getReason()
-                )
-        );
+    public ResponseEntity<InventoryTransactionResponse> adjust(@Valid @RequestBody AdjustStockRequest req,
+                                                               @AuthenticationPrincipal ShopUserPrincipal admin) {
+        return created(inventoryService.adjustStock(req.productId(), req.newQuantity(), req.reason(), admin.getId()));
     }
 
-    @Data
-    public static class StockRequest {
-
-        private Long productId;
-        private Integer quantity;
-        private String reason;
-    }
-
-    @Data
-    public static class AdjustRequest {
-
-        private Long productId;
-        private Integer quantity;
-        private String reason;
+    private ResponseEntity<InventoryTransactionResponse> created(com.shop.model.InventoryTransaction tx) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(inventoryService.toResponse(tx));
     }
 }

@@ -23,14 +23,17 @@ import AdminInventory from './pages/admin/AdminInventory';
 
 import OrderManagement from './pages/admin/OrderManagement';
 import { useAuth } from './context/AuthContext';
-import { hideLoader, initReveal } from './utils/helpers';
+import { hideLoader, initReveal, postLoginTarget } from './utils/helpers';
 
-// Protected — redirect to /login with current path saved in state
-// so after login user goes back to where they tried to go
+// Protected — redirect to /login with the full current URL saved in state
+// so after login (or after a 401 clears the session) the user returns to where they were.
 function Protected({ children, adminOnly }) {
   const { user } = useAuth();
   const loc = useLocation();
-  if (!user) return <Navigate to="/login" state={{ from: loc.pathname }} replace />;
+  if (!user) {
+    const from = loc.pathname + loc.search + loc.hash;
+    return <Navigate to={adminOnly ? '/admin/login' : '/login'} state={{ from }} replace />;
+  }
   if (adminOnly && user.role !== 'ADMIN') return <Navigate to="/" replace />;
   return children;
 }
@@ -38,7 +41,8 @@ function Protected({ children, adminOnly }) {
 // GuestOnly — if already logged in redirect away from login/register
 function GuestOnly({ children }) {
   const { user } = useAuth();
-  if (user) return <Navigate to={user.role === 'ADMIN' ? '/admin/dashboard' : '/'} replace />;
+  const loc = useLocation();
+  if (user) return <Navigate to={postLoginTarget(user, loc.state?.from)} replace />;
   return children;
 }
 
@@ -86,7 +90,8 @@ export default function App() {
         <Route path="/cart"               element={<Protected><Cart /></Protected>} />
         <Route path="/checkout"           element={<Protected><Checkout /></Protected>} />
         <Route path="/payment"            element={<Protected><Payment /></Protected>} />
-        <Route path="/order-confirmation" element={<Protected><OrderConfirmation /></Protected>} />
+        <Route path="/order-confirmation/:orderId" element={<Protected><OrderConfirmation /></Protected>} />
+        <Route path="/order-confirmation" element={<Navigate to="/orders" replace />} />
         <Route path="/orders"             element={<Protected><Orders /></Protected>} />
         <Route path="/order-details/:id"  element={<Protected><OrderDetails /></Protected>} />
         <Route path="/profile"            element={<Protected><Profile /></Protected>} />
@@ -96,8 +101,7 @@ export default function App() {
         <Route path="/admin/dashboard"    element={<Protected adminOnly><Dashboard /></Protected>} />
         <Route path="/admin/products"     element={<Protected adminOnly><ProductManagement /></Protected>} />
         <Route path="/admin/users"        element={<Protected adminOnly><UserManagement /></Protected>} />
-        <Route path="/admin/inventory"    element={<Protected adminOnly><AdminInventory /></Protected>}
-/>
+        <Route path="/admin/inventory"    element={<Protected adminOnly><AdminInventory /></Protected>} />
         <Route path="/admin/orders"       element={<Protected adminOnly><OrderManagement /></Protected>} />
         <Route path="/admin"              element={<Navigate to="/admin/login" replace />} />
 

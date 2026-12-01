@@ -1,33 +1,33 @@
 import { useState } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { showToast } from '../utils/helpers';
+import { postLoginTarget, showToast } from '../utils/helpers';
 
 export default function Login() {
   const [form, setForm]     = useState({ email: '', password: '' });
   const [showPw, setShowPw] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [formError, setFormError] = useState('');
   const { login } = useAuth();
   const nav = useNavigate();
   const loc = useLocation();
-
-  // After login, redirect to where user came from (or home)
-  const from = loc.state?.from || '/';
 
   const submit = async (e) => {
     e.preventDefault();
     if (!e.target.checkValidity()) { e.target.classList.add('was-validated'); return; }
     setLoading(true);
+    setFormError('');
     try {
       const user = await login(form.email, form.password);
-      if (user.role === 'ADMIN') nav('/admin/dashboard', { replace: true });
-      else nav(from, { replace: true });
+      nav(postLoginTarget(user, loc.state?.from), { replace: true });
     } catch (err) {
-      if (err.message === 'BLOCKED') {
-        showToast('Your account has been blocked. Contact support.', true);
-      } else {
-        showToast('Invalid email or password', true);
-      }
+      const msg = err.code === 'ACCOUNT_BLOCKED'
+        ? 'Your account has been blocked. Please contact the store administrator.'
+        : err.code === 'INVALID_CREDENTIALS'
+          ? 'Invalid email or password.'
+          : err.message || 'Login failed. Please try again.';
+      setFormError(msg);
+      showToast(msg, true);
     } finally { setLoading(false); }
   };
 
@@ -37,82 +37,48 @@ export default function Login() {
       <div className="auth-bg-orb" style={{ width: 180, height: 180, bottom: -30, left: '8%' }}></div>
       <div className="auth-card">
         <Link to="/" className="brand-logo justify-content-center d-flex mb-3">
-          <i className="bi bi-bag-check-fill text-violet"></i>&nbsp;Shop_With_Us
+          <i className="bi bi-bag-check-fill text-violet" aria-hidden="true"></i>&nbsp;ShopSphere
         </Link>
         <h3 className="text-center mb-1">Welcome back</h3>
         <p className="text-center text-muted small mb-4">Log in to continue shopping.</p>
 
+        {formError && <div className="alert alert-danger py-2 small" role="alert">{formError}</div>}
+
         <form onSubmit={submit} noValidate>
           <div className="mb-3">
-            <label className="form-label small fw-semibold">Email Address</label>
-            <input type="email" className="form-control" placeholder="you@example.com" required
+            <label htmlFor="login-email" className="form-label small fw-semibold">Email Address</label>
+            <input id="login-email" type="email" autoComplete="email" className="form-control" placeholder="you@example.com" required
               value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} />
             <div className="invalid-feedback">Enter a valid email address.</div>
           </div>
-          <div className="mb-2">
-            <label className="form-label small fw-semibold">Password</label>
+          <div className="mb-3">
+            <label htmlFor="login-password" className="form-label small fw-semibold">Password</label>
             <div className="position-relative">
-              <input type={showPw ? 'text' : 'password'} className="form-control"
-                placeholder="Enter your password" required minLength={6}
+              <input id="login-password" type={showPw ? 'text' : 'password'} autoComplete="current-password" className="form-control"
+                placeholder="Enter your password" required
                 value={form.password} onChange={e => setForm({ ...form, password: e.target.value })} />
-              <i className={`bi ${showPw ? 'bi-eye-slash' : 'bi-eye'} position-absolute`}
-                style={{ right: 14, top: 12, cursor: 'pointer', color: 'var(--slate-light)' }}
-                onClick={() => setShowPw(!showPw)}></i>
+              <button type="button" className="btn btn-link position-absolute p-0 border-0"
+                style={{ right: 14, top: 9, color: 'var(--slate-light)' }}
+                aria-label={showPw ? 'Hide password' : 'Show password'} aria-pressed={showPw}
+                onClick={() => setShowPw(!showPw)}>
+                <i className={`bi ${showPw ? 'bi-eye-slash' : 'bi-eye'}`} aria-hidden="true"></i>
+              </button>
             </div>
-            <div className="invalid-feedback">Password must be at least 6 characters.</div>
-          </div>
-          <div className="d-flex justify-content-between align-items-center mb-3 mt-2">
-            <div className="form-check">
-              <input className="form-check-input" type="checkbox" id="remember" />
-              <label className="form-check-label small" htmlFor="remember">Remember me</label>
-            </div>
-            <a href="#" className="small text-violet fw-semibold"
-              data-bs-toggle="modal" data-bs-target="#forgotModal">Forgot password?</a>
+            <div className="invalid-feedback">Enter your password.</div>
           </div>
           <button type="submit" className="btn btn-primary w-100 btn-lg" disabled={loading}>
             {loading
-              ? <><span className="spinner-border spinner-border-sm me-2"></span>Logging in...</>
+              ? <><span className="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Logging in...</>
               : 'Log In'}
           </button>
-          <div className="text-center my-3 text-muted small">— or continue with —</div>
-          <div className="d-flex gap-2">
-            <button type="button" className="btn btn-light-soft w-50"
-              onClick={() => showToast('Google sign-in not available in demo')}>
-              <i className="bi bi-google me-1"></i> Google
-            </button>
-            <button type="button" className="btn btn-light-soft w-50"
-              onClick={() => showToast('Facebook sign-in not available in demo')}>
-              <i className="bi bi-facebook me-1"></i> Facebook
-            </button>
-          </div>
+          <p className="text-center small text-muted mt-3 mb-0">
+            Password reset and social sign-in are not available in this course demo.
+          </p>
         </form>
         <p className="text-center small text-muted mt-4 mb-0">
-          New to ShopWith_Us?{' '}
+          New to ShopSphere?{' '}
           <Link to="/register" className="text-violet fw-semibold">Create an account</Link>
         </p>
-      </div>
-
-      {/* Forgot Password Modal */}
-      <div className="modal fade" id="forgotModal" tabIndex="-1">
-        <div className="modal-dialog modal-dialog-centered">
-          <div className="modal-content" style={{ borderRadius: 18 }}>
-            <div className="modal-header border-0">
-              <h5 className="modal-title">Reset your password</h5>
-              <button className="btn-close" data-bs-dismiss="modal"></button>
-            </div>
-            <div className="modal-body">
-              <p className="text-muted small">Enter your registered email and we'll send a reset link.</p>
-              <input type="email" className="form-control" placeholder="you@example.com" />
-            </div>
-            <div className="modal-footer border-0">
-              <button className="btn btn-light-soft" data-bs-dismiss="modal">Cancel</button>
-              <button className="btn btn-primary" data-bs-dismiss="modal"
-                onClick={() => showToast('Password reset link sent to your email')}>
-                Send Link
-              </button>
-            </div>
-          </div>
-        </div>
       </div>
     </div>
   );

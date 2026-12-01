@@ -13,12 +13,27 @@ frontend/dist/
 # Java build output
 backend/target/
 
+# Runtime SQLite databases (generated locally from migrations)
+backend/data/
+*.db
+*.db-wal
+*.db-shm
+*.db-journal
+*.sqlite
+*.sqlite3
+
 # Runtime and IDE files
 *.log
 .idea/
 .vscode/
 *.iml
 
-# Course reports are submitted separately, not published with source code
+# Course reports and demo videos are submitted separately
 /*-report.docx
 /*-report.pdf
+*.mp4
+*.mov
+*.mkv
+
+# Local evaluation artifacts
+database/demo/generated/
