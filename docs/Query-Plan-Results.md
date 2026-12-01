@@ -1,6 +1,6 @@
 # Query Plan Results
 
-Measured on 2 December 2026 against commit to be tagged after push. Reproduce with:
+Measured on 2 December 2026 against tag `ds5003-submission` (`7e7fcb4`). Reproduce with:
 
 ```bash
 python3 database/demo/generate_demo_data.py
