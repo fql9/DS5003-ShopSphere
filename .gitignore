@@ -18,3 +18,7 @@ backend/target/
 .idea/
 .vscode/
 *.iml
+
+# Course reports are submitted separately, not published with source code
+/*-report.docx
+/*-report.pdf
