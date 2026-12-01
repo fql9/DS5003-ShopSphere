@@ -1,6 +1,12 @@
-# ShopSphere — React + Spring Boot + SQLite
+# ShopSphere — DS5003 Database Systems Course Project
 
-A full-stack e-commerce course project adapted from the original ShopSphere repository. The local development database is SQLite; MySQL/Aiven is no longer required.
+ShopSphere is a full-stack e-commerce database application developed for the **DS5003 course project** under **Track 1: Database Application Development**. It demonstrates relational data modeling, constraints, indexing, transactional operations, meaningful SQL queries, and full-stack integration with React, Spring Boot, and SQLite.
+
+This repository contains the project source code, database schema, backend and frontend applications, test scripts, and supporting technical documentation. The written report and demonstration video are submitted separately.
+
+**Course:** DS5003  
+**Project track:** Track 1 — Database Application Development  
+**Repository:** https://github.com/fql9/DS5003-ShopSphere
 
 ## 1. Technology stack
 
