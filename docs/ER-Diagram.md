@@ -54,7 +54,7 @@ erDiagram
         VARCHAR shipping_address "non-blank"
         VARCHAR payment_method "CARD | UPI | COD"
         VARCHAR payment_status "SIMULATED | PAYMENT_DUE | PAID"
-        VARCHAR checkout_key "idempotency key, UNIQUE with user_id"
+        VARCHAR checkout_key "schema nullable; API required; UNIQUE with user_id"
     }
     ORDER_ITEMS {
         INTEGER id PK

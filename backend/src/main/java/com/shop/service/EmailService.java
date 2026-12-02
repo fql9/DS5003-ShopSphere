@@ -89,7 +89,7 @@ public class EmailService {
             case CANCELLED -> {
                 title = "Order cancelled";
                 color = "#C62828";
-                body = "has been cancelled. Any payment due will be refunded within 5-7 business days.";
+                body = "has been cancelled. This course demo does not process real payments or refunds.";
             }
             default -> {
                 return; // PENDING: no notification

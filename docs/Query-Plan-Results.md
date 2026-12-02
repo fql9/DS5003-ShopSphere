@@ -1,6 +1,6 @@
 # Query Plan Results
 
-Measured on 2 December 2026 against tag `ds5003-submission` (`56c1d7c`). Reproduce with:
+Measured on 2 December 2026 for the DS5003 submission dataset. Reproduce against the current checkout with:
 
 ```bash
 python3 database/demo/generate_demo_data.py

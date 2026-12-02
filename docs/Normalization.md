@@ -30,7 +30,8 @@ Notation: `A -> B` means "A determines B". Candidate keys are listed per table.
 - Both determinants are candidate keys: **BCNF**.
 
 ### orders
-- Key: `id`; alternate key `(user_id, checkout_key)` (idempotency key, NULLs allowed).
+- Key: `id`; alternate key `(user_id, checkout_key)` for application-created orders. The legacy-compatible column
+  remains nullable in SQLite, but the checkout API requires a non-blank idempotency key.
 - FDs: `id -> user_id, subtotal, shipping, tax, total_amount, currency, status, order_date,
   shipping_address, payment_method, payment_status, checkout_key`.
 - `total_amount = subtotal + shipping + tax` is a *derived* value (arithmetic dependency, not a

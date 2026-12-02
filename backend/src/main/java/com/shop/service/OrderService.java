@@ -29,7 +29,9 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
@@ -53,6 +55,8 @@ public class OrderService {
     private final InventoryService inventoryService;
     private final OrderPricingService pricingService;
     private final ApplicationEventPublisher events;
+    private final PlatformTransactionManager transactionManager;
+    private final CheckoutKeyLock checkoutKeyLock;
 
     // ---- checkout ----------------------------------------------------------
 
@@ -60,14 +64,21 @@ public class OrderService {
      * Turns the user's cart into an order. Idempotent on (userId, checkoutKey): a replay
      * returns the originally created order instead of creating (and charging stock for) another.
      */
-    @Transactional
     public OrderDetailsResponse placeOrder(Long userId, PlaceOrderRequest req) {
-        String key = req.checkoutKey() == null || req.checkoutKey().isBlank() ? null : req.checkoutKey().trim();
-        if (key != null) {
-            var existing = orderRepository.findByUserIdAndCheckoutKey(userId, key);
-            if (existing.isPresent()) {
-                return toDetails(existing.get(), false);
-            }
+        String key = req.checkoutKey().trim();
+        return checkoutKeyLock.withLock(userId, key, () ->
+                new TransactionTemplate(transactionManager)
+                        .execute(status -> placeOrderInTransaction(userId, req, key)));
+    }
+
+    /**
+     * Runs while the checkout-key lock is held. The surrounding TransactionTemplate commits
+     * before the lock is released, so a concurrent replay observes the stored order.
+     */
+    private OrderDetailsResponse placeOrderInTransaction(Long userId, PlaceOrderRequest req, String key) {
+        var existing = orderRepository.findByUserIdAndCheckoutKey(userId, key);
+        if (existing.isPresent()) {
+            return toDetails(existing.get(), false);
         }
 
         User user = userRepository.findById(userId)

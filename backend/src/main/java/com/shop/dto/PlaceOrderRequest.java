@@ -10,7 +10,9 @@ public record PlaceOrderRequest(
         @NotBlank @Size(max = 512) String shippingAddress,
         @NotNull PaymentMethod paymentMethod,
         /** Client-generated idempotency key (e.g. a UUID). Replays return the original order. */
-        @Size(max = 64) @Pattern(regexp = "^[A-Za-z0-9._:-]*$", message = "may only contain letters, digits and . _ : -")
+        @NotBlank
+        @Size(max = 64)
+        @Pattern(regexp = "^[A-Za-z0-9._:-]+$", message = "may only contain letters, digits and . _ : -")
         String checkoutKey
 ) {
 }

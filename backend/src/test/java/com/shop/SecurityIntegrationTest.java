@@ -1,6 +1,9 @@
 package com.shop;
 
 import com.shop.TestSupport.Auth;
+import com.shop.enums.UserRole;
+import com.shop.model.User;
+import com.shop.repository.UserRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -31,6 +34,9 @@ class SecurityIntegrationTest {
     @Autowired
     MockMvc mvc;
 
+    @Autowired
+    UserRepository users;
+
     @Test
     void anonymousCannotReadProtectedResources() throws Exception {
         mvc.perform(get("/api/cart")).andExpect(status().isUnauthorized())
@@ -43,6 +49,10 @@ class SecurityIntegrationTest {
     @Test
     void catalogueIsPublic() throws Exception {
         mvc.perform(get("/api/products")).andExpect(status().isOk());
+        mvc.perform(get("/api/products").param("category", "electronics").param("q", "earbuds"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].category").value("Electronics"));
     }
 
     @Test
@@ -94,13 +104,25 @@ class SecurityIntegrationTest {
     }
 
     @Test
-    void customerCannotUseAdminEndpoints() throws Exception {
+    void roleChangesAndBlockedStatusTakeEffectForAnExistingSession() throws Exception {
         String email = uniqueEmail("role");
         register(mvc, "Role Tester", email, PASSWORD);
         Auth auth = login(mvc, email, PASSWORD);
         mvc.perform(auth.withSession(get("/api/admin/users")))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+
+        User user = users.findByEmail(email).orElseThrow();
+        user.setRole(UserRole.ADMIN);
+        users.saveAndFlush(user);
+        mvc.perform(auth.withSession(get("/api/admin/users")))
+                .andExpect(status().isOk());
+
+        user.setStatus(User.STATUS_BLOCKED);
+        users.saveAndFlush(user);
+        mvc.perform(auth.withSession(get("/api/users/me")))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("ACCOUNT_BLOCKED"));
     }
 
     @Test

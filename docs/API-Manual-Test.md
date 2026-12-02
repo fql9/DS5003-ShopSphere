@@ -101,6 +101,9 @@ never sends totals.
 
 ## 7. Place an order (with checkoutKey)
 
+`checkoutKey` is required and must be reused when retrying the same checkout. One running application instance
+serializes requests with the same user/key until the first transaction commits, then returns the stored order to the replay.
+
 ```bash
 curl -i -c $JAR -b $JAR -X POST $BASE/api/orders \
   -H 'Content-Type: application/json' -H "X-XSRF-TOKEN: $CSRF" \

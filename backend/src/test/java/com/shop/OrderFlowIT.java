@@ -17,10 +17,16 @@ import org.springframework.http.MediaType;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import static com.shop.TestSupport.PASSWORD;
 import static com.shop.TestSupport.json;
@@ -115,16 +121,39 @@ class OrderFlowIT {
     }
 
     @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     void replayingTheSameCheckoutKeyReturnsTheOriginalOrderWithoutSecondCharge() throws Exception {
         Auth customer = newCustomer();
         int before = stock();
         addToCart(customer, PRODUCT_ID, 1);
 
         String key = "idem-" + System.nanoTime();
-        long firstId = placeOrder(customer, key).get("order").get("id").asLong();
-        long secondId = placeOrder(customer, key).get("order").get("id").asLong();
+        CountDownLatch ready = new CountDownLatch(2);
+        CountDownLatch start = new CountDownLatch(1);
+        ExecutorService requests = Executors.newFixedThreadPool(2);
+        Future<Long> first;
+        Future<Long> second;
+        try {
+            first = requests.submit(() -> {
+                ready.countDown();
+                start.await(5, TimeUnit.SECONDS);
+                return placeOrder(customer, key).get("order").get("id").asLong();
+            });
+            second = requests.submit(() -> {
+                ready.countDown();
+                start.await(5, TimeUnit.SECONDS);
+                return placeOrder(customer, key).get("order").get("id").asLong();
+            });
+            assertThat(ready.await(5, TimeUnit.SECONDS)).isTrue();
+            start.countDown();
+            long firstId = first.get(10, TimeUnit.SECONDS);
+            long secondId = second.get(10, TimeUnit.SECONDS);
+            assertThat(secondId).isEqualTo(firstId);
+        } finally {
+            start.countDown();
+            requests.shutdownNow();
+        }
 
-        assertThat(secondId).isEqualTo(firstId);
         assertThat(stock()).isEqualTo(before - 1);
         long sales = inventory.getProductHistory(PRODUCT_ID).stream()
                 .filter(t -> t.type() == InventoryTransactionType.SALE).count();
@@ -193,6 +222,13 @@ class OrderFlowIT {
     @Test
     void emptyCartAndInsufficientStockAreConflicts() throws Exception {
         Auth customer = newCustomer();
+        mvc.perform(customer.withCsrf(post("/api/orders")).contentType(MediaType.APPLICATION_JSON)
+                        .content(json(Map.of("shippingAddress", "1 Test Street",
+                                "paymentMethod", "COD"))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+                .andExpect(jsonPath("$.fieldErrors.checkoutKey").exists());
+
         mvc.perform(customer.withCsrf(post("/api/orders")).contentType(MediaType.APPLICATION_JSON)
                         .content(json(Map.of("shippingAddress", "1 Test Street",
                                 "paymentMethod", "COD", "checkoutKey", "empty-" + System.nanoTime()))))

@@ -13,6 +13,28 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
 
     List<Product> findAllByOrderByIdAsc();
 
+    List<Product> findAllByOrderByNameAscIdAsc();
+
+    List<Product> findByCategoryOrderByNameAscIdAsc(String category);
+
+    @Query("""
+            SELECT p FROM Product p
+            WHERE LOWER(p.name) LIKE CONCAT('%', LOWER(:query), '%')
+               OR LOWER(COALESCE(p.description, '')) LIKE CONCAT('%', LOWER(:query), '%')
+            ORDER BY p.name ASC, p.id ASC
+            """)
+    List<Product> searchByText(@Param("query") String query);
+
+    @Query("""
+            SELECT p FROM Product p
+            WHERE p.category = :category
+              AND (LOWER(p.name) LIKE CONCAT('%', LOWER(:query), '%')
+                   OR LOWER(COALESCE(p.description, '')) LIKE CONCAT('%', LOWER(:query), '%'))
+            ORDER BY p.name ASC, p.id ASC
+            """)
+    List<Product> searchByCategoryAndText(@Param("category") String category,
+                                          @Param("query") String query);
+
     long countByQuantityLessThanEqual(int quantity);
 
     /** Atomic guarded decrement; returns 0 rows when stock is insufficient. */

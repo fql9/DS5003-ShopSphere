@@ -21,7 +21,7 @@ The written report and demonstration video are submitted separately (they are gi
 | ORM / dialect | Hibernate ORM + Hibernate Community SQLite dialect (`ddl-auto=none`) |
 | Database | SQLite (single-file relational database) |
 | Authentication | HTTP session cookie + BCrypt password hashes + CSRF protection |
-| Build / CI | Maven Wrapper (`./mvnw`), npm, GitHub Actions |
+| Build / CI | Maven Wrapper (`./mvnw`), npm, optional GitHub Actions template |
 
 ## 2. Project layout
 
@@ -46,7 +46,7 @@ DS5003-ShopSphere/
 ├── docs/                              # ER diagram, architecture, normalization, query plans, API manual test, ...
 ├── scripts/                           # run-backend/run-frontend scripts, run-query-plan-experiments.py
 ├── tests/sqlite_smoke_test.py         # schema/constraint/ledger/index/rollback checks on a temp DB
-├── .github/workflows/ci.yml
+├── docs/ci-workflow.yml                 # inactive GitHub Actions template
 ├── COLAB_QUICK_START.md, ShopSphere_Colab_Runbook_English.ipynb
 └── README.md
 ```
@@ -142,10 +142,11 @@ cd frontend && npm ci && npm test && npm run build
 ```
 
 Backend tests (`backend/src/test/java/com/shop/`): `MigrationIT` (Flyway and schema), `SecurityIntegrationTest`
-(anonymous 401, register/login, CSRF required after login, role checks), `OrderFlowIT` (place order, idempotent
+(anonymous 401, register/login, CSRF required after login, live role/blocked-account checks), `OrderFlowIT` (place order, idempotent
 `checkoutKey`, cancel restores stock + `RETURN` ledger row, invalid transition 409), `InventoryServiceIT`
 (stock-in/out, ledger consistency, no-op adjustment rejected). The smoke test checks constraints, opening ledger,
-index use and rollback. CI (`.github/workflows/ci.yml`) runs all of the above.
+index use and rollback. `docs/ci-workflow.yml` is an inactive workflow template; this snapshot does not claim an
+online GitHub Actions run.
 
 Not covered yet: browser end-to-end tests (Playwright), automated concurrency/oversell tests, accessibility audits.
 Follow `docs/API-Manual-Test.md` for manual API checks. Only report tests as passed after you have run them.
@@ -174,7 +175,7 @@ All errors are RFC 7807 Problem Details with a stable `code`.
 | POST/PUT/DELETE | `/api/products...` | Admin product management (quantity changes only via inventory) |
 | GET/POST/PUT/DELETE | `/api/cart...` | Cart items |
 | GET | `/api/cart/summary` | Server-computed subtotal, shipping, tax, total |
-| POST | `/api/orders` | Place order from the cart (`201`, supports `checkoutKey`) |
+| POST | `/api/orders` | Place order from the cart (`201`, requires `checkoutKey`) |
 | GET | `/api/orders`, `/api/orders/{id}` | Own orders |
 | GET/PATCH | `/api/admin/users...`, `/api/admin/orders...` | Admin management and order status machine |
 | GET/POST | `/api/admin/inventory...` | Ledger history, stock-in/out, return, adjust |

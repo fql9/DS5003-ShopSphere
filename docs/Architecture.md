@@ -40,9 +40,10 @@ sequenceDiagram
     participant O as OrderService
     participant I as InventoryService
     participant D as SQLite
-    U->>S: POST /api/orders (cookie + X-XSRF-TOKEN, checkoutKey)
+    U->>S: POST /api/orders (cookie + X-XSRF-TOKEN, required checkoutKey)
     S->>C: authenticated, CSRF valid
     C->>O: placeOrder(userId, request)
+    Note over O,D: same user/key requests are serialized in-process until commit
     O->>D: find (user_id, checkout_key) - replay returns the stored order
     O->>D: read cart, products; compute pricing server-side
     O->>D: INSERT orders + order_items

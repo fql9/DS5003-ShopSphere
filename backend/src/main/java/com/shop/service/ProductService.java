@@ -23,14 +23,20 @@ public class ProductService {
 
     @Transactional(readOnly = true)
     public List<ProductResponse> getAll(String category, String query) {
-        String q = query == null ? "" : query.trim().toLowerCase(Locale.ROOT);
-        return productRepository.findAllByOrderByIdAsc().stream()
-                .filter(p -> category == null || category.isBlank() || p.getCategory().equalsIgnoreCase(category))
-                .filter(p -> q.isEmpty()
-                        || p.getName().toLowerCase(Locale.ROOT).contains(q)
-                        || (p.getDescription() != null && p.getDescription().toLowerCase(Locale.ROOT).contains(q)))
-                .map(ProductResponse::from)
-                .toList();
+        String normalizedCategory = normalizeCategory(category);
+        String q = query == null ? "" : query.trim();
+
+        List<Product> products;
+        if (normalizedCategory == null && q.isEmpty()) {
+            products = productRepository.findAllByOrderByNameAscIdAsc();
+        } else if (normalizedCategory != null && q.isEmpty()) {
+            products = productRepository.findByCategoryOrderByNameAscIdAsc(normalizedCategory);
+        } else if (normalizedCategory == null) {
+            products = productRepository.searchByText(q);
+        } else {
+            products = productRepository.searchByCategoryAndText(normalizedCategory, q);
+        }
+        return products.stream().map(ProductResponse::from).toList();
     }
 
     @Transactional(readOnly = true)
@@ -92,5 +98,17 @@ public class ProductService {
         if (req.mrp().compareTo(req.price()) < 0) {
             throw new IllegalArgumentException("mrp must be greater than or equal to price");
         }
+    }
+
+    private static String normalizeCategory(String category) {
+        if (category == null || category.isBlank()) {
+            return null;
+        }
+        return switch (category.trim().toLowerCase(Locale.ROOT)) {
+            case "electronics" -> "Electronics";
+            case "fashion" -> "Fashion";
+            case "home" -> "Home";
+            default -> category.trim();
+        };
     }
 }
